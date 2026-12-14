@@ -88,4 +88,6 @@
   <SolidColorBrush x:Key="ScrollThumb" Color="#72B6BBC6"/>
   <SolidColorBrush x:Key="ToggleOff" Color="#606373"/>
   <SolidColorBrush x:Key="ToggleDot" Color="#352712"/>
+  <SolidColorBrush x:Key="LogoOutline" Color="#61481A"/>
+  <SolidColorBrush x:Key="LogoPaper" Color="#FFF8DA"/>
 </ResourceDictionary>

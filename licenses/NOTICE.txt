@@ -8,3 +8,5 @@ SQLitePCLRaw.core 2.1.14 and SQLitePCLRaw.provider.winsqlite3 2.1.11
 Copyright 2014-2024 SourceGear, LLC. Apache 2.0, see Apache-2.0.txt.
 
 The SQLite engine (winsqlite3.dll) is provided by Windows.
+
+Color palette sources and license notices are listed in Theme-Palettes.txt.

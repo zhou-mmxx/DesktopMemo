@@ -16,11 +16,33 @@
 
 源码压缩包用于开发。只想使用程序时，请在 [Releases](https://github.com/zhou-mmxx/DesktopMemo/releases/latest) 的 Assets 中选择 `DesktopMemo-win-x64.zip`。
 
-## 夜间模式
+## 主题与外观
+
+点击右上角的 **主题**，或按 **Ctrl+Shift+T** 打开主题选择器。先选「跟随系统」「浅色模式」或「夜间模式」，再点击任意缩略图预览。点击「应用主题」会记住选择，按 Esc 或点击「取消」会恢复之前的外观。
+
+![主题选择器，夜间模式](主题选择.png)
+
+[查看浅色主题预览](浅色主题.png)
+
+| 主题 | 浅色 | 夜间 |
+| --- | --- | --- |
+| 原版 | 暖纸 | 月夜 |
+| GitHub | Light | Dark |
+| Nord | Snow Storm | Polar Night |
+| Solarized | Light | Dark |
+| Catppuccin | Latte | Mocha |
+| Rosé Pine | Dawn | Main |
+| Tokyo Night | Day | Night |
+| Dracula | Alucard | Dark |
+| Atom One | One Light | One Dark |
+
+这 8 组新增主题参考各项目公开色板，为阅读、书写和桌面卡片调整了背景、强调色与文字对比度。全部主题随程序离线提供。[配色来源与许可](licenses/Theme-Palettes.txt)
+
+### 夜间模式
 
 点击笔记本右上角的月亮开关，或在笔记本、独立编辑窗口和桌面卡片中按 **Ctrl+Shift+L**，即可切换浅色和夜间模式。所有打开的窗口会一起更新，选区、草稿和卡片位置都会保留。
 
-首次启动跟随 Windows 的应用颜色。使用右上角开关旁的下拉箭头或托盘菜单的「外观」，可以选择「跟随系统」「浅色模式」或「夜间模式」。手动切换后会在本机记住选择。
+首次启动跟随 Windows 的应用颜色。使用右上角开关旁的下拉箭头或托盘菜单的「外观」，可以选择「跟随系统」「浅色模式」或「夜间模式」。切换明暗只会更换当前主题的对应配色。主题和模式会分别保存在本机。
 
 ![夜间模式下的笔记本主页，使用示例内容](夜间模式.png)
 
@@ -61,6 +83,7 @@
 | Ctrl+O | 从桌面卡片打开对应笔记 |
 | Ctrl+Shift+O | 从编辑页或桌面卡片在独立窗口打开 |
 | Ctrl+Shift+L | 在浅色模式与夜间模式间切换 |
+| Ctrl+Shift+T | 打开主题与外观 |
 | Ctrl+W | 关闭当前独立编辑窗口 |
 | Ctrl+K / Ctrl+F | 在笔记本里搜索 |
 | Ctrl+E | 在笔记正文编辑与预览之间切换 |
@@ -85,7 +108,7 @@
 ## 代码结构
 
 - `DesktopMemo/App.xaml.cs` 管理单实例、托盘、开机启动、自动保存及窗口生命周期。
-- `DesktopMemo/App.Appearance.cs` 管理外观偏好和系统配色变化，`DesktopMemo/Themes` 存放两套界面配色。
+- `DesktopMemo/App.Appearance.cs` 管理外观偏好、实时预览和系统配色变化。`DesktopMemo/Themes` 存放基础配色、主题色板和插画，`DesktopMemo/ThemePicker.xaml` 提供主题选择器。
 - `DesktopMemo/App.Notebook.cs` 管理笔记本和桌面卡片的关联。单一的 Memo 实例保存页面数据。
 - `DesktopMemo/NotebookWindow.xaml`、`NotebookWindow.Library.cs` 和 `PageEditor.xaml` 提供目录、搜索、收藏、编辑与预览。
 - `DesktopMemo/NoteWindow.xaml` 为每篇笔记提供独立编辑窗口，复用同一套编辑器。

@@ -49,7 +49,7 @@
   <SolidColorBrush x:Key="BookPurple" Color="#8C79AE"/>
   <SolidColorBrush x:Key="Honey" Color="#FFDA70"/>
   <SolidColorBrush x:Key="OnHoney" Color="#42300B"/>
-  <SolidColorBrush x:Key="BannerText" Color="#886B33"/>
+  <SolidColorBrush x:Key="BannerText" Color="#83662F"/>
   <SolidColorBrush x:Key="NoteTint" Color="#FFF2CC"/>
   <SolidColorBrush x:Key="NoteIcon" Color="#996C19"/>
   <SolidColorBrush x:Key="ListTint" Color="#E3F3EB"/>
@@ -87,4 +87,6 @@
   <SolidColorBrush x:Key="ScrollThumb" Color="#449A8456"/>
   <SolidColorBrush x:Key="ToggleOff" Color="#D2D4D6"/>
   <SolidColorBrush x:Key="ToggleDot" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="LogoOutline" Color="#61481A"/>
+  <SolidColorBrush x:Key="LogoPaper" Color="#FFF8DA"/>
 </ResourceDictionary>

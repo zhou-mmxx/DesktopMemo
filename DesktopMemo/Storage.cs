@@ -252,6 +252,13 @@ internal sealed class MemoStore : IDisposable
         };
     }
 
+    internal ThemeFamily LoadTheme()
+    {
+        using var query = db.CreateCommand();
+        query.CommandText = "SELECT value FROM app_state WHERE name='theme'";
+        return ThemeCatalog.Parse(query.ExecuteScalar() as string);
+    }
+
     internal bool Initialized
     {
         get
@@ -287,7 +294,8 @@ internal sealed class MemoStore : IDisposable
     }
 
     // A book rename and all affected pages must be durable together.
-    internal void Save(IEnumerable<Memo> cards, IReadOnlyList<string>? books = null, Appearance? appearance = null)
+    internal void Save(IEnumerable<Memo> cards, IReadOnlyList<string>? books = null, Appearance? appearance = null,
+        ThemeFamily? theme = null)
     {
         using var tx = db.BeginTransaction();
         using (var state = db.CreateCommand())
@@ -299,6 +307,12 @@ internal sealed class MemoStore : IDisposable
             {
                 state.CommandText = "INSERT INTO app_state(name,value) VALUES('appearance',$mode) ON CONFLICT(name) DO UPDATE SET value=$mode";
                 state.Parameters.AddWithValue("$mode", appearance.Value.ToString());
+                state.ExecuteNonQuery();
+            }
+            if (theme.HasValue)
+            {
+                state.CommandText = "INSERT INTO app_state(name,value) VALUES('theme',$theme) ON CONFLICT(name) DO UPDATE SET value=$theme";
+                state.Parameters.AddWithValue("$theme", theme.Value.ToString());
                 state.ExecuteNonQuery();
             }
         }

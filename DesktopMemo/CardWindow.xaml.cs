@@ -321,7 +321,11 @@ public partial class CardWindow : Window
         Add("在笔记本中打开", "\uE8A7", () => Requested?.Invoke(Card, CardAction.OpenPage));
         Add("在独立窗口打开", "\uE8A7", () => Requested?.Invoke(Card, CardAction.PopOut));
         Add("笔记本首页", "\uE80F", () => Requested?.Invoke(Card, CardAction.Library));
-        if (Application.Current is App app) Add(app.ToggleLabel, app.IsDark ? "\uE706" : "\uE708", app.ToggleNight);
+        if (Application.Current is App app)
+        {
+            Add("主题与外观…", "\uE790", () => Dispatcher.BeginInvoke(() => app.OpenThemes()));
+            Add(app.ToggleLabel, app.IsDark ? "\uE706" : "\uE708", app.ToggleNight);
+        }
         menu.Items.Add(new Separator());
         if (Host.HasStack)
         {

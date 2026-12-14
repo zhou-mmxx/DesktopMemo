@@ -309,7 +309,11 @@ public partial class NotebookWindow
                 app.EditPage(page,true);
             });
         }
-        if (separate) MenuAction(menu, app.ToggleLabel, app.IsDark ? "\uE706" : "\uE708", app.ToggleNight);
+        if (separate)
+        {
+            MenuAction(menu, "主题与外观…", "\uE790", () => anchor.Dispatcher.BeginInvoke(() => app.OpenThemes(GetWindow(anchor))));
+            MenuAction(menu, app.ToggleLabel, app.IsDark ? "\uE706" : "\uE708", app.ToggleNight);
+        }
         menu.Items.Add(new Separator());
         MenuAction(menu, "移到回收站", "\uE74D", () => app.TrashPage(page));
         menu.IsOpen = true;

@@ -137,6 +137,7 @@ internal static class Program
                 TestLargeStack(root);
             }
             TestAppearance(app, Path.Combine(root, "integration"));
+            TestThemes(app, Path.Combine(root, "integration"));
             TestNotebook(app, Path.Combine(root, "integration"));
             TestNotebookUpdates(app, Path.Combine(root, "integration"));
             Console.WriteLine($"Passed: {passed}. Images: {output}");
@@ -159,6 +160,106 @@ internal static class Program
                 if (!Directory.EnumerateFileSystemEntries(root).Any()) Directory.Delete(root);
             }
         }
+    }
+
+    private static void WithPicker(App app, NotebookWindow home, Action<ThemePicker> test)
+    {
+        Exception? failure = null;
+        app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+        {
+            ThemePicker? picker = null;
+            try
+            {
+                picker = app.Windows.OfType<ThemePicker>().Single();
+                test(picker);
+            }
+            catch (Exception ex) { failure = ex; }
+            finally { if (picker?.IsVisible == true) picker.Close(); }
+        }));
+        Click(home.ThemesButton);
+        if (failure != null) throw new Exception("Theme picker failed", failure);
+    }
+
+    private static void TestThemes(App app, string directory)
+    {
+        static Color C(Brush brush) => ((SolidColorBrush)brush).Color;
+        var home = app.OpenNotebook();
+        var initial = app.Preference;
+        var previousFamily = app.Family;
+        var card = app.Windows.OfType<CardWindow>().First(w => w.IsVisible);
+        var page = card.Card;
+        var window = app.OpenSeparate(page)!;
+        var originalPosition = Desktop.Pixels(card.Handle);
+        var text = page.Body;
+        var modified = page.Updated;
+        using var store = new MemoStore(directory);
+        Check(ThemeCatalog.Parse("future-value") == ThemeFamily.Original && ThemeCatalog.Parse(null) == ThemeFamily.Original,
+            "Old or unknown theme values fall back to the original");
+        var distinct = new HashSet<(Color,Color)>();
+        foreach (var theme in ThemeCatalog.All)
+        foreach (var mode in new[] { Appearance.Light, Appearance.Dark })
+        {
+            app.SetTheme(theme.Id, mode);
+            Pump(24);
+            var res = app.Resources.MergedDictionaries[0];
+            Color Get(string key) => C((Brush)res[key]);
+            var banner = (LinearGradientBrush)res["Banner"];
+            bool ContrastOk(string fg, string bg) => ThemePalette.Contrast(Get(fg), Get(bg)) >= 4.5;
+            Check(ContrastOk("TextMain","WindowSurface") && ContrastOk("BodyText","TileSurface") &&
+                ContrastOk("Ink","Paper") && ContrastOk("Pencil","Paper") && ContrastOk("Gold","Band") &&
+                ContrastOk("OnHoney","Honey") && banner.GradientStops.All(s => ThemePalette.Contrast(s.Color,Get("BannerText")) >= 4.5),
+                $"{theme.Name} {mode} contrast for text, checklists, buttons and date");
+            Check(app.IsDark == (mode == Appearance.Dark) && C(home.Shell.Background) == Get("WindowSurface") &&
+                C(window.CanvasRoot.Background) == Get("WindowSurface") && C(card.PaperSheet.Background) == Get("Paper") &&
+                store.LoadTheme() == theme.Id && store.LoadAppearance() == mode, $"{theme.Name} {mode} applied to all surfaces and persisted");
+            distinct.Add((Get("WindowSurface"), Get("Honey")));
+        }
+        Check(distinct.Count == ThemeCatalog.All.Count * 2, "Every preset has a distinct light and dark palette");
+        Check(page.Body == text && page.Updated == modified && Desktop.Pixels(card.Handle) == originalPosition,
+            "Theme changes preserve notes, modification dates and card geometry");
+        app.SetTheme(ThemeFamily.Nord, Appearance.Light);
+        WithPicker(app, home, picker =>
+        {
+            Check(picker.Choices.Children.Count == ThemeCatalog.All.Count, "Gallery lists every theme");
+            Click(picker.Choices.Children.OfType<ThemeOption>().Single(t => t.Choice.Id == ThemeFamily.RosePine));
+            Click(picker.ModeButtons.Children.OfType<Button>().Single(b => (Appearance)b.Tag == Appearance.Dark));
+            Pump();
+            Check(app.IsDark && app.RenderedFamily == ThemeFamily.RosePine &&
+                C(home.Shell.Background) == Color.FromRgb(0x19,0x17,0x24), "Gallery previews before committing");
+            app.Flush();
+            Check(store.LoadTheme() == ThemeFamily.Nord && store.LoadAppearance() == Appearance.Light,
+                "Autosave during preview keeps committed settings");
+            Click(picker.Cancel);
+        });
+        Check(app.RenderedFamily == ThemeFamily.Nord && !app.IsDark && app.Preference == Appearance.Light,
+            "Cancel restores previous family and mode");
+        WithPicker(app, home, picker =>
+        {
+            picker.SelectFamily(ThemeFamily.Solarized);
+            picker.SelectMode(Appearance.Dark);
+            var escape = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(picker),
+                Environment.TickCount, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            picker.RaiseEvent(escape);
+            Check(escape.Handled && !picker.IsVisible, "Escape closes the theme picker");
+        });
+        Check(app.RenderedFamily == ThemeFamily.Nord && !app.IsDark && store.LoadTheme() == ThemeFamily.Nord,
+            "Escape discards the preview without overwriting preferences");
+        WithPicker(app, home, picker =>
+        {
+            picker.SelectFamily(ThemeFamily.Catppuccin);
+            picker.SelectMode(Appearance.System);
+            Click(picker.Apply);
+        });
+        app.RefreshAppearance(true);
+        Check(store.LoadTheme() == ThemeFamily.Catppuccin && store.LoadAppearance() == Appearance.System &&
+            C(home.Shell.Background) == Color.FromRgb(0x1E,0x1E,0x2E), "Apply saves family independently of follow-system mode");
+        app.RefreshAppearance(false);
+        Check(C(home.Shell.Background) == Color.FromRgb(0xEF,0xF1,0xF5), "Follow-system switches to the matching light variant");
+        app.ToggleNight();
+        Check(app.Family == ThemeFamily.Catppuccin && app.IsDark, "Night shortcut retains the current theme");
+        app.SetTheme(previousFamily, initial);
+        window.Close();
+        home.Close();
     }
 
     private static void TestAppearance(App app, string directory)
@@ -412,7 +513,26 @@ internal static class Program
         }
         else
         {
-            app.SetAppearance(Appearance.Light);
+            app.SetTheme(ThemeFamily.Original, Appearance.Light);
+            WithPicker(app, home, picker =>
+            {
+                CaptureVisual(picker.PickerSurface, "theme-gallery-light");
+                picker.SelectFamily(ThemeFamily.Catppuccin);
+                picker.SelectMode(Appearance.Dark);
+                CaptureVisual(picker.PickerSurface, "theme-gallery-dark");
+                Click(picker.Cancel);
+            });
+            if (Environment.GetEnvironmentVariable("MEMO_THEME_SAMPLES") == "1")
+            {
+                foreach (var theme in ThemeCatalog.All)
+                foreach (var mode in new[] { Appearance.Light, Appearance.Dark })
+                {
+                    app.SetTheme(theme.Id, mode);
+                    CaptureLibrary(home, $"sample-{theme.Id}-{mode}");
+                    Snap(app.Windows.OfType<CardWindow>().Single(), $"card-{theme.Id}-{mode}");
+                }
+            }
+            app.SetTheme(ThemeFamily.Original, Appearance.Light);
             CaptureLibrary(home, "demo-home");
             app.SetAppearance(Appearance.Dark);
             CaptureLibrary(home, "demo-night");

@@ -51,7 +51,10 @@ public partial class NotebookWindow : Window
         NightSwitch.IsChecked = app.IsDark;
         NightSwitch.ToolTip = app.ToggleLabel + "（Ctrl+Shift+L）";
         AppearancePicker.ToolTip = "外观 · " + App.AppearanceLabel(app.Preference);
+        ThemesButton.ToolTip = $"主题 · {ThemeCatalog.Get(app.RenderedFamily).Name}（Ctrl+Shift+T）";
     }
+
+    private void BrowseThemes(object sender, RoutedEventArgs e) => app.OpenThemes(this);
 
     private void NightClicked(object sender, RoutedEventArgs e) =>
         app.SetAppearance(NightSwitch.IsChecked == true ? Appearance.Dark : Appearance.Light);

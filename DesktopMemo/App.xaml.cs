@@ -46,6 +46,7 @@ public partial class App : Application
         {
             store = new MemoStore(dataFolder);
             Preference = store.LoadAppearance();
+            Family = store.LoadTheme();
             RefreshAppearance();
             cards = store.Load();
             books = store.LoadBooks();
@@ -108,7 +109,10 @@ public partial class App : Application
     {
         if (e.Category == UserPreferenceCategory.Desktop) QueueLayout();
         if (!Dispatcher.HasShutdownStarted)
-            Dispatcher.BeginInvoke(() => { if (Preference == Appearance.System) RefreshAppearance(); });
+            Dispatcher.BeginInvoke(() =>
+            {
+                if ((themePicker?.Mode ?? Preference) == Appearance.System) RefreshAppearance();
+            });
     }
 
     private void QueueLayout()
@@ -352,7 +356,8 @@ public partial class App : Application
         if (dirty.Count == 0 && !booksDirty && !appearanceDirty) return true;
         try
         {
-            store.Save(dirty, booksDirty ? books : null, appearanceDirty ? Preference : null);
+            store.Save(dirty, booksDirty ? books : null, appearanceDirty ? Preference : null,
+                appearanceDirty ? Family : null);
             booksDirty = false;
             appearanceDirty = false;
             dirty.Clear();
@@ -421,6 +426,7 @@ public partial class App : Application
             deleted.DropDownItems.Add(DeletedLabel(card).Replace("&", "&&"), null, (_, _) => Reveal(card));
         deleted.Enabled = deleted.HasDropDownItems;
         menu.Items.Add(new Forms.ToolStripSeparator());
+        Add("主题与外观…", () => OpenThemes());
         AddTrayAppearance(Add("外观"));
         var startup = Add("开机启动", ToggleStartup);
         try { startup.Checked = IsStartupOn(); }
