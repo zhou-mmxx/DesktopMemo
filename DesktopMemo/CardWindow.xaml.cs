@@ -305,7 +305,7 @@ public partial class CardWindow : Window
         };
         void Add(string label, string glyph, Action action, bool enabled = true)
         {
-            var icon = new TextBlock { FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), Text = glyph, FontSize = 14 };
+            var icon = new TextBlock { FontFamily = new FontFamily("Segoe MDL2 Assets, Segoe Fluent Icons"), Text = glyph, FontSize = 14 };
             var item = new MenuItem { Header = label, Icon = icon, IsEnabled = enabled };
             item.Click += (_, _) => action();
             menu.Items.Add(item);

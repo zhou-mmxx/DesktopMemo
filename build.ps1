@@ -22,7 +22,7 @@ try {
     $exe = (Get-ChildItem -LiteralPath '.\build\publish' -File -Filter '*.exe' | Select-Object -First 1)
     if (!$exe) { throw 'Application binary missing.' }
     Copy-Item -LiteralPath $exe.FullName -Destination (Join-Path $PSScriptRoot $exe.Name) -Force
-    $archive = Join-Path $PSScriptRoot '桌面备忘录-Windows-x64.zip'
+    $archive = Join-Path $PSScriptRoot 'DesktopMemo-Win10-x64-1.6.0.zip'
     Compress-Archive -LiteralPath @($exe.FullName, "$PSScriptRoot\使用说明.txt", "$PSScriptRoot\licenses") -DestinationPath $archive -Force
     Get-Item -LiteralPath $archive, (Join-Path $PSScriptRoot $exe.Name) | Select-Object Name, Length
 }

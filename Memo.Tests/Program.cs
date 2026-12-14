@@ -124,6 +124,14 @@ internal static class Program
         try
         {
             Pump(300);
+            using (var sqlite = new SqliteConnection("Data Source=:memory:"))
+            {
+                sqlite.Open();
+                Check(Version.Parse(sqlite.ServerVersion) >= new Version(3,35), "Bundled SQLite " + sqlite.ServerVersion + " supports DROP COLUMN");
+                Check(System.Diagnostics.Process.GetCurrentProcess().Modules.Cast<System.Diagnostics.ProcessModule>()
+                    .Any(m => string.Equals(m.ModuleName, "e_sqlite3.dll", StringComparison.OrdinalIgnoreCase)),
+                    "Private SQLite native module loaded");
+            }
             if (args.Contains("--preview-home") || args.Contains("--capture-home"))
             {
                 PreviewHome(app, args.Contains("--preview-home"));

@@ -1,20 +1,22 @@
-# DesktopMemo · 桌面备忘录
+# DesktopMemo · Windows 10 / 11 x64 兼容测试版
+
+> 本预发布版面向 Windows 10 22H2 和 Windows 11 的 64 位系统。已在 Windows 11 完成 203 项自动检查，尚未在 Windows 10 实机验证。发布包内置 .NET 10 和 SQLite 3.54.0。
 
 在笔记本里整理笔记和待办，把常用的页面放到 Windows 桌面。笔记本和桌面卡片共用同一份内容，任何一边的编辑都会同步。内容保存在本机，无需账号或网络连接。
 
-[下载 Windows x64 免安装版](https://github.com/zhou-mmxx/DesktopMemo/releases/latest/download/DesktopMemo-win-x64.zip) · [版本记录](https://github.com/zhou-mmxx/DesktopMemo/releases) · [使用说明](使用说明.txt)
+[下载 Windows 10 x64 兼容测试版](https://github.com/zhou-mmxx/DesktopMemo/releases/download/v1.6.0-win10.1/DesktopMemo-Win10-x64-1.6.0.zip) · [版本记录](https://github.com/zhou-mmxx/DesktopMemo/releases) · [使用说明](使用说明.txt)
 
 ![笔记本首页，使用示例内容](笔记本主页.png)
 
 ## 开始使用
 
-1. 在 Windows 11 x64 上下载并解压 `DesktopMemo-win-x64.zip`，双击 **备忘录.exe**。发布包已包含 .NET 运行时。
+1. 下载并解压 `DesktopMemo-Win10-x64-1.6.0.zip`，双击 **备忘录.exe**。发布包已包含 .NET 运行时。
 2. 在首页点「新建笔记」或「新建待办」。单击笔记在主页打开，双击可在独立窗口编辑。点击编辑页左上角的笔记本名称可移动笔记。
 3. 在笔记上点「放到桌面」，或点击首页缩略卡片的显示器图标。点击桌面卡片右上角的箭头可回到对应笔记。
 4. 「从桌面移除」只撤下卡片。需要删除整篇笔记时，选择「移到回收站」，也可以从回收站恢复。
 5. 关闭笔记本后，独立窗口和桌面卡片仍可使用。双击托盘图标或再次运行程序打开主页。开机启动只恢复桌面卡片。
 
-源码压缩包用于开发。只想使用程序时，请在 [Releases](https://github.com/zhou-mmxx/DesktopMemo/releases/latest) 的 Assets 中选择 `DesktopMemo-win-x64.zip`。
+源码压缩包用于开发。只想使用程序时，请在 [Releases](https://github.com/zhou-mmxx/DesktopMemo/releases/tag/v1.6.0-win10.1) 的 Assets 中选择 `DesktopMemo-Win10-x64-1.6.0.zip`。
 
 ## 主题与外观
 
@@ -118,7 +120,7 @@
 - `DesktopMemo/CardWindow.xaml.cs` 处理拖动、缩放和菜单。
 - `DesktopMemo/CardWindow.Stack.cs` 处理叠放时的手势、页面切换和滑动动画。
 - `DesktopMemo/Desktop.cs` 处理工作区与 DPI 换算、显示器变化和窗口层级。
-- `DesktopMemo/Storage.cs` 通过 Microsoft.Data.Sqlite 和系统自带的 winsqlite3 访问本地数据库。卡片与相应的待办按事务写入。
+- `DesktopMemo/Storage.cs` 通过 Microsoft.Data.Sqlite 和随程序打包的 e_sqlite3 访问本地数据库。卡片与相应的待办按事务写入。
 - `Memo.Tests` 运行真实 WPF 窗口、托盘菜单和数据库检查，在 `build/checks` 生成不同尺寸的界面图。
 
 ## 桌面行为

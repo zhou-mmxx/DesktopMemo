@@ -72,7 +72,7 @@ internal sealed class MemoStore : IDisposable
     internal static readonly string DataFolder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopMemo");
 
-    static MemoStore() => SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_winsqlite3());
+    static MemoStore() => SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_e_sqlite3());
 
     internal MemoStore(string directory)
     {

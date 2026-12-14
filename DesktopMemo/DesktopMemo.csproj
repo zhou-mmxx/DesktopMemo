@@ -7,6 +7,8 @@
     <ApplicationIcon>Memo.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.6.0</Version>
+    <FileVersion>1.6.0.1</FileVersion>
+    <InformationalVersion>1.6.0+win10-x64</InformationalVersion>
     <Product>桌面备忘录</Product>
     <Description>本地笔记本、桌面便签与待办事项</Description>
     <UseWPF>true</UseWPF>
@@ -20,7 +22,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
-    <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="2.1.11" />
+    <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3" Version="2.1.14" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
     <InternalsVisibleTo Include="Memo.Tests" />
   </ItemGroup>
 </Project>

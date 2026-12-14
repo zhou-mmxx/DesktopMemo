@@ -66,7 +66,7 @@ public partial class NotebookWindow
     private static TextBlock Symbol(string value, double size = 16, string color = "ControlText")
     {
         var icon = Label(value, size, color);
-        icon.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+        icon.FontFamily = new FontFamily("Segoe MDL2 Assets, Segoe Fluent Icons");
         icon.TextAlignment = TextAlignment.Center;
         return icon;
     }

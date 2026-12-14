@@ -291,7 +291,7 @@ public partial class NotebookWindow : Window
         var item = new MenuItem
         {
             Header = new TextBlock { Text = title, MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis },
-            Icon = new TextBlock { FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14, Text = glyph }
+            Icon = new TextBlock { FontFamily = new FontFamily("Segoe MDL2 Assets, Segoe Fluent Icons"), FontSize = 14, Text = glyph }
         };
         item.Click += (_, _) => action();
         menu.Items.Add(item);
