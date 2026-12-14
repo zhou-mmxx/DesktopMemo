@@ -1,0 +1,533 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using DesktopMemo;
+using Microsoft.Data.Sqlite;
+using Path = System.IO.Path;
+
+internal static class Program
+{
+    [DllImport("user32.dll")] static extern nint WindowFromPoint(System.Drawing.Point point);
+    [DllImport("user32.dll")] static extern bool IsIconic(nint window);
+    [DllImport("user32.dll")] static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(nint h);
+    [DllImport("user32.dll")] static extern nint GetShellWindow();
+    [DllImport("user32.dll", EntryPoint="GetWindowLongW")] static extern int GetStyle(nint h, int index);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint h, uint attribute, out int value, uint size);
+    private static string Inspect(nint h)
+    {
+        DwmGetWindowAttribute(h,14,out int cloak,4);
+        return $"{ClassName(h)} 0x{GetStyle(h,-20):X} iconic={IsIconic(h)} visible={IsWindowVisible(h)} cloaked={cloak} rect={Desktop.Pixels(h)}";
+    }
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(nint handle, System.Text.StringBuilder value, int length);
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, nuint extra);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    private static string ClassName(nint window)
+    {
+        var buffer = new System.Text.StringBuilder(100);
+        GetClassName(window, buffer, 100);
+        return buffer.ToString();
+    }
+
+    private static void ShowDesktopShortcut()
+    {
+        if (new[] { 16,17,18,91,92,68 }.Any(k => GetAsyncKeyState(k) < 0))
+            throw new InvalidOperationException("A modifier key is down. Skipping Win+D.");
+        keybd_event(91, 0x5B, 1, 0);
+        keybd_event(68, 0x20, 0, 0);
+        keybd_event(68, 0x20, 2, 0);
+        keybd_event(91, 0x5B, 3, 0);
+    }
+
+    private static string output = "";
+    private static int passed;
+    private static void Check(bool ok, string name)
+    {
+        if (!ok) throw new Exception("FAILED: " + name);
+        Console.WriteLine($"PASS {++passed}: {name}");
+    }
+
+    private static void Pump(int delay = 60)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(delay) };
+        timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+    }
+
+    private static void Snap(CardWindow window, string name, double scale = 1)
+    {
+        window.UpdateLayout();
+        var bmp = new RenderTargetBitmap((int)Math.Round(window.ActualWidth * scale),
+            (int)Math.Round(window.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        bmp.Render(window.Surface);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bmp));
+        using var target = File.Create(Path.Combine(output, name + ".png"));
+        png.Save(target);
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject node) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+        {
+            var child = VisualTreeHelper.GetChild(node, i);
+            if (child is T typed) yield return typed;
+            foreach (var descendant in Descendants<T>(child)) yield return descendant;
+        }
+    }
+
+    private static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    private static void RecordTransition(CardWindow window, string name)
+    {
+        if (Environment.GetEnvironmentVariable("MEMO_CAPTURE_SLIDE") != "1") { Pump(280); return; }
+        for (int i = 0; i < 10; i++)
+        {
+            Pump(14);
+            Snap(window, $"{name}-{i:00}", 1.25);
+        }
+        Pump(150);
+    }
+    private static void Roll(CardWindow window, int delta) => window.RaiseEvent(
+        new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, delta)
+            { RoutedEvent = Mouse.PreviewMouseWheelEvent });
+    private static void Press(TextBox box, Key key)
+    {
+        box.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(box),
+            Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+    }
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        if (args.Contains("--preview"))
+        {
+            var preview = new GesturePreview();
+            preview.Resources.MergedDictionaries.Add(new ResourceDictionary
+                { Source = new Uri("/备忘录;component/Styles.xaml", UriKind.Relative) });
+            return preview.Run();
+        }
+        string root = Directory.CreateTempSubdirectory("MemoCheck-").FullName;
+        output = args.FirstOrDefault(p => !p.StartsWith("--")) ?? root;
+        Directory.CreateDirectory(output);
+        var app = new App(Path.Combine(root, "integration"));
+        app.InitializeComponent();
+        try
+        {
+            Pump(300);
+            Run(app, root, args.Contains("--desktop"));
+            TestMultiple(app, Path.Combine(root, "integration"));
+            TestLegacyUpgrade(root);
+            TestLargeStack(root);
+            Console.WriteLine($"Passed: {passed}. Images: {output}");
+            return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        finally
+        {
+            foreach (var window in app.Windows.OfType<CardWindow>().ToList()) window.Dismiss();
+            app.Shutdown();
+            Pump(10);
+            if (output != root)
+            {
+                File.Delete(Path.Combine(root, "memo.db"));
+                var inner = Path.Combine(root, "integration");
+                File.Delete(Path.Combine(inner, "memo.db"));
+                if (Directory.Exists(inner) && !Directory.EnumerateFileSystemEntries(inner).Any()) Directory.Delete(inner);
+                if (!Directory.EnumerateFileSystemEntries(root).Any()) Directory.Delete(root);
+            }
+        }
+    }
+
+    private static void TestMultiple(App app, string directory)
+    {
+        CardWindow[] Windows() => app.Windows.OfType<CardWindow>().ToArray();
+        CardWindow Create(bool list)
+        {
+            var before = Windows();
+            app.HandleRequest(before[0].Host, list ? CardAction.NewList : CardAction.NewNote);
+            return Windows().Except(before).Single();
+        }
+        using var read = new MemoStore(directory);
+        var window = Create(false);
+        var first = window.Host;
+        window.Editor.Heading.Text = "创作灵感";
+        window.Editor.NoteText.Text = "拍一组午后窗边的光影。";
+        app.HandleRequest(first, CardAction.AppendNote);
+        var second = window.Card;
+        window.Editor.Heading.Text = "周末计划";
+        window.Editor.NoteText.Text = "周六沿着河边骑车，去旧书店。";
+        Check(first.Count == 2 && !second.IsList && first.Title != second.Title, "Stack two independent notes");
+        var tasks = Create(true);
+        var third = tasks.Host;
+        tasks.Editor.Draft.Text = "买一束向日葵";
+        Click(tasks.Editor.Plus);
+        app.HandleRequest(third, CardAction.AppendList);
+        var fourth = tasks.Card;
+        tasks.Editor.Draft.Text = "挑选照片";
+        Click(tasks.Editor.Plus);
+        tasks.Editor.Draft.Text = "整理相册";
+        Click(tasks.Editor.Plus);
+        Pump(100);
+        var toggle = Descendants<CheckBox>(tasks.Editor.Rows).Last();
+        toggle.IsChecked = true;
+        Click(toggle);
+        Check(third.Count == 2 && third.Tasks.Count == 1 && fourth.Tasks.Count == 2 &&
+            !third.Tasks.First().Done && fourth.Tasks.Last().Done, "Two lists keep their own tasks and check marks");
+        int beforeMerge = Windows().Length;
+        Desktop.Move(tasks.Handle, Desktop.Pixels(window.Handle));
+        Check(app.TryStack(tasks) && Windows().Length == beforeMerge - 1, "Merge two whole stacks on drop");
+        var pages = new[] { first, second, third, fourth };
+        Check(first.Count == 4 && first.Front == fourth && pages.All(p => p.Owner == first) &&
+            pages.SequenceEqual(Enumerable.Range(0, 4).Select(first.Page)), "Merged order and visible page");
+        var saved = read.Load().Single(c => c.Id == first.Id);
+        Check(saved.Count == 4 && saved.SelectedIndex == 3 && saved.Front.Tasks.Last().Done &&
+            saved.Page(1).Body == second.Body && saved.Page(2).Tasks.Count == 1, "Reopen four pages in order, with their content");
+        for (int i = 0; i < 4; i++)
+        {
+            if (i == 3) window.Slide(new Vector(-1, 0));
+            else window.Slide(new Vector(0, -1));
+            window.Tools.Opacity = 1;
+            RecordTransition(window, $"slide-{i}");
+            Check(window.Card == pages[i] && window.Counter.Text == $"{i+1} / 4", $"Forward page {i+1} and counter");
+            Check(window.Card.IsList ? window.Editor.Rows.ItemsSource == pages[i].Tasks :
+                window.Editor.NoteText.Text == pages[i].Body, $"Editor shows page {i+1} only");
+            Snap(window, $"page-{i}", 1.25);
+        }
+        window.Slide(new Vector(0, 1));
+        Pump(230);
+        Check(window.Card == third, "Reverse navigation");
+        app.Reveal(first);
+        Pump(230);
+        window.Slide(new Vector(1, 0));
+        Pump(230);
+        Check(window.Card == fourth, "Previous from first wraps to last");
+        app.Reveal(second);
+        Pump(230);
+        Check(window.Card == second && window.Editor.Heading.Text == second.Title, "Direct selection from tray");
+        app.HandleRequest(second, CardAction.Detach);
+        Check(first.Count == 3 && first.Front == third && second.Owner == second &&
+            Windows().Any(w => w.Host == second && !w.StackPeek.IsVisible), "Detach middle page without breaking the rest");
+        var position = Desktop.Pixels(window.Handle);
+        app.Reveal(first);
+        Pump(240);
+        app.HandleRequest(first, CardAction.Detach);
+        var survivor = Windows().Single(w => w.Host == third);
+        Check(third.Count == 2 && third.Page(1) == fourth && first.Count == 1 &&
+            Desktop.Pixels(survivor.Handle) == position, "Detach owner promotes next page and retains placement");
+        var reloaded = read.Load().Single(c => c.Id == third.Id);
+        Check(reloaded.Page(1).Id == fourth.Id && reloaded.Front.Id == third.Id, "Promotion persisted");
+        app.HandleRequest(third, CardAction.AppendNote);
+        app.HandleRequest(third, CardAction.AppendList);
+        var added = survivor.Card;
+        app.Reveal(fourth);
+        Pump(230);
+        app.HandleRequest(fourth, CardAction.Delete);
+        Check(fourth.Deleted.HasValue && third.Count == 3 && third.Page(2) == added, "Delete one page in a larger stack");
+        app.HandleRequest(third, CardAction.Split);
+        Check(!third.HasStack && added.Owner == added && Windows().Count(w => w.Host == added) == 1,
+            "Split all leaves separate cards");
+        Check(read.Load().Where(c => pages.Any(p => p.Id == c.Id)).All(c => !c.HasStack),
+            "No old membership after splitting and deleting");
+    }
+
+    private static void TestLargeStack(string directory)
+    {
+        var cards = Enumerable.Range(0, 512).Select(i => new Memo { Title = $"Card {i}", IsList = i % 3 == 0 }).ToArray();
+        var root = cards[0];
+        foreach (var card in cards.Skip(1)) root.Append(card, true);
+        using (var db = new MemoStore(directory)) db.Save(cards);
+        using var storage = new MemoStore(directory);
+        var loaded = storage.Load().Single(m => m.Id == root.Id);
+        Check(loaded.Count == cards.Length && loaded.SelectedIndex == 511 && loaded.Next(1) == 0 &&
+            Enumerable.Range(0, cards.Length).All(i => loaded.Page(i).Id == cards[i].Id), "512-page round trip without a fixed cap");
+    }
+
+    private static void TestLegacyUpgrade(string root)
+    {
+        var file = Path.Combine(root, "memo.db");
+        using (var db = new SqliteConnection($"Data Source={file};Pooling=False"))
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                DROP TABLE stack_members;
+                ALTER TABLE cards DROP COLUMN selected_index;
+                UPDATE cards SET hidden=0,deleted=NULL;
+                PRAGMA user_version=0;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        using var upgraded = new MemoStore(root);
+        var records = upgraded.Load();
+        var note = records.Single(m => !m.IsList);
+        var list = records.Single(m => m.IsList);
+        Check(note.Count == 2 && note.Page(1) == list && note.Front == note, "Version 1 upgrade pairs a note with a task list once");
+        Check(note.Title.Contains("回家买花") && list.Tasks.Count == 2 && list.Draft == "稍后再写",
+            "Upgrade preserves existing text, tasks, and drafts");
+        note.Disband();
+        upgraded.Save([note]);
+        using var reopened = new MemoStore(root);
+        Check(reopened.Load().All(m => !m.HasStack), "Reopening a split legacy pair leaves it split");
+    }
+
+    // Expose the actual card to desktop accessibility tools without touching the
+    // installed app, user's notes, notification area, or single-instance signal.
+    private sealed class GesturePreview : App
+    {
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            var host = new Memo { Title = "滑动测试" };
+            host.Append(new Memo { Title = "第二张便签" }, false);
+            host.Append(new Memo { IsList = true, Draft = "第三张待办" }, false);
+            host.Append(new Memo { IsList = true, Draft = "第四张待办" }, false);
+            Desktop.ChooseSpot(host, []);
+            host.X = Math.Max(0, host.X - 470);
+            var preview = new CardWindow(host) { ShowInTaskbar = true, ShowActivated = true };
+            preview.PreviewKeyDown += (_, key) => { if (key.Key == Key.Escape) preview.Dismiss(); };
+            preview.Closed += (_, _) => Shutdown();
+            preview.Present(true);
+            var timeout = new DispatcherTimer { Interval = TimeSpan.FromMinutes(3) };
+            timeout.Tick += (_, _) => { timeout.Stop(); preview.Dismiss(); };
+            timeout.Start();
+        }
+    }
+
+    private static void Run(App app, string directory, bool desktop)
+    {
+        var opened = app.Windows.OfType<CardWindow>().ToList();
+        Check(opened.Count == 1, "First launch shows one stack");
+        var note = opened.Single();
+        var a = note.Host;
+        var b = note.Host.Page(1);
+        Check(!a.IsList && b.IsList && note.StackPeek.IsVisible, "Note and tasks share a real stack");
+        Snap(note,"blank");
+        note.Editor.Heading.Text = "创作灵感";
+        note.Editor.NoteText.Text = "收集窗边的光影，做一组冬日照片。\r\n第一张就从书桌开始。";
+        Pump(550);
+        using (var reader = new MemoStore(Path.Combine(directory,"integration")))
+            Check(reader.Load().First().Title == a.Title, "Actual delayed autosave");
+        Snap(note, "stack-note", 1.25);
+        var rect = Desktop.Pixels(note.Handle);
+        Roll(note, -120);
+        Roll(note, -120);
+        RecordTransition(note, "up");
+        Check(note.Card == b && note.Editor.ListView.IsVisible && !note.Editor.NoteView.IsVisible, "One wheel gesture selects tasks once");
+        Check(Desktop.Pixels(note.Handle) == rect, "Both pages use identical geometry");
+        Snap(note, "stack-list", 1.25);
+        using (var read = new MemoStore(Path.Combine(directory, "integration")))
+        {
+            var saved = read.Load();
+            Check(saved[0].Front == saved[1] && saved[1].Owner == saved[0], "Remember active page on restart");
+        }
+        app.RevealAll();
+        Check(note.Card == b, "Tray recall preserves selected page");
+        note.Editor.Draft.Text = "留在待办里的草稿";
+        Roll(note, 120);
+        Pump(270);
+        Check(note.Card == a && note.Editor.NoteView.IsVisible && a.Draft == "" && b.Title == "" &&
+              b.Draft == "留在待办里的草稿" && a.Body.Contains("收集"), "Independent note and task edits");
+        app.HandleRequest(a, CardAction.Split);
+        Pump(100);
+        var todo = app.Windows.OfType<CardWindow>().Single(w => w.Card == b);
+        Check(!note.StackPeek.IsVisible && !todo.StackPeek.IsVisible && !a.HasStack, "No rear edge on single cards");
+        using (var read = new MemoStore(Path.Combine(directory, "integration")))
+            Check(read.Load().All(c => !c.HasStack), "Explicit split persists");
+        Roll(note, -120);
+        Check(note.Card == a, "Wheel does not change a standalone card");
+        todo.Editor.Draft.Clear();
+        var old = Desktop.Pixels(todo.Handle);
+        Desktop.Move(todo.Handle, rect);
+        Check(app.TryStack(todo), "Drop on the note stacks opposite types");
+        Pump(80);
+        Check(app.Windows.OfType<CardWindow>().Count() == 1 && note.Card == b && note.StackPeek.IsVisible, "Dropped card is on top");
+        note.Slide(new Vector(-1,0));
+        Pump(260);
+        Check(note.Card == a && note.Editor.NoteView.IsVisible, "Horizontal slide");
+        app.HandleRequest(a, CardAction.Split);
+        Pump(60);
+        todo = app.Windows.OfType<CardWindow>().Single(w => w.Card == b);
+        Check(Desktop.Pixels(todo.Handle) == old, "Split restores previous location");
+        Check(a.X != b.X || a.Y != b.Y, "Cards have separate initial positions");
+        using (var db = new MemoStore(directory))
+        {
+            Check(db.Load().Count == 0, "Empty Windows SQLite database");
+            db.Save([a, b]);
+        }
+        using var store = new MemoStore(directory);
+        var list = store.Load();
+        Check(list.Count == 2 && list[0].Body == a.Body && list[1].IsList, "Content after reopening database");
+        Pump(280);
+        Console.WriteLine($"Note={Desktop.Pixels(note.Handle)}, todo={Desktop.Pixels(todo.Handle)}");
+        Check(note.IsVisible && todo.IsVisible && Desktop.Pixels(note.Handle) != Desktop.Pixels(todo.Handle), "Separate native windows");
+        foreach (double scale in new double[] { 1, 1.25, 1.5 })
+        {
+            Snap(note, $"note-{scale * 100}", scale);
+            Snap(todo, $"todo-{scale * 100}", scale);
+        }
+        Check(todo.Editor.Watermark.IsVisible && !todo.Editor.TaskScroll.IsVisible, "Empty task decoration");
+        note.Editor.Heading.Text = "回家买花 🌸";
+        note.Editor.NoteText.Text += "\r\n保存换行和中文";
+        Check(a.Title == note.Editor.Heading.Text && a.Body.EndsWith("中文"), "Chinese and emoji input");
+        Click(note.Editor.NotePin);
+        Check(note.Topmost && a.Pinned, "Pin on");
+        Click(note.Editor.NotePin);
+        Check(!note.Topmost && !a.Pinned, "Pin off");
+        todo.Editor.Draft.Text = "  ";
+        Click(todo.Editor.Plus);
+        Check(b.Tasks.Count == 0, "No empty task");
+        todo.Editor.Draft.Text = "拍摄书桌上的光影";
+        Press(todo.Editor.Draft, Key.ImeProcessed);
+        Check(b.Tasks.Count == 0, "IME key not treated as Enter");
+        Press(todo.Editor.Draft, Key.Enter);
+        Check(b.Tasks.Count == 1 && todo.Editor.Draft.Text == "", "Enter adds a task");
+        todo.Editor.Draft.Text = "把照片发给朋友";
+        Click(todo.Editor.Plus);
+        Pump();
+        Check(b.Tasks.Count == 2 && !todo.Editor.Watermark.IsVisible, "Add button and task visibility");
+        var check = Descendants<CheckBox>(todo.Editor.Rows).Last();
+        check.IsChecked = true; Click(check);
+        Pump();
+        Check(b.Tasks.Last().Done, "Task completion");
+        Snap(todo, "checked");
+        check.IsChecked = false; Click(check);
+        Check(!b.Tasks.Last().Done, "Undo completion");
+        check.IsChecked = true; Click(check);
+        b.Hidden = true;
+        b.Pinned = true;
+        a.Deleted = DateTimeOffset.Now;
+        todo.Editor.Draft.Text = "稍后再写";
+        store.Save([a,b]);
+        using (var reopened = new MemoStore(directory))
+        {
+            var restored = reopened.Load();
+            Check(restored[0].Deleted.HasValue && restored[1].Hidden && restored[1].Pinned, "Hidden, deleted and pinned states");
+            Check(restored[1].Tasks.Count == 2 && restored[1].Tasks.Last().Done && restored[1].Draft == "稍后再写", "Preserve tasks and draft");
+            restored[0].Deleted = null;
+            reopened.Save([restored[0]]);
+            Check(store.Load()[0].Deleted == null && store.Load()[0].Title == a.Title, "Restore deleted card without loss");
+        }
+        using (var lockDb = new SqliteConnection($"Data Source={Path.Combine(directory, "memo.db")};Pooling=False"))
+        {
+            lockDb.Open();
+            using var tx = lockDb.BeginTransaction();
+            bool locked = false;
+            try { store.Save([a]); } catch (SqliteException) { locked = true; }
+            Check(locked, "Locked database detected");
+            tx.Rollback();
+        }
+        a.Deleted = null; b.Hidden = false; b.Pinned = false;
+        store.Save([a,b]);
+        Check(store.Load()[1].Tasks.Count == 2, "Retry after database unlock");
+        Click(Descendants<Button>(todo.Editor.Rows).First());
+        Pump();
+        Check(b.Tasks.Count == 1, "Task removal");
+        a.X = -780; a.Y = 8000; a.Width = 3200; a.Height = 2800;
+        foreach (double scale in new double[] { 1, 1.25, 1.5 })
+        {
+            var area = new System.Drawing.Rectangle(-1920, 0, 1920, 1040);
+            Check(area.Contains(Desktop.Fit(a, area, scale)), $"Screen clamping at {scale:P0}");
+        }
+        Desktop.Remember(note.Handle, a);
+        a.Width = 281; a.Height = 139;
+        Desktop.Restore(note.Handle, a);
+        Pump();
+        Check(Math.Abs(note.ActualWidth - 301) < 2 && Math.Abs(note.ActualHeight - 165) < 2, "Native window sizing");
+        note.Editor.NoteText.Text = string.Concat(Enumerable.Repeat("一行测试，文字换行与滚动。\r\n", 12));
+        Pump();
+        Snap(note, "small");
+        if (desktop) TestDesktop(note);
+        app.HandleRequest(a, CardAction.Hide);
+        Check(!note.IsVisible && a.Hidden, "Hide from desktop");
+        app.RevealAll();
+        Check(note.IsVisible && !a.Hidden, "Tray recall");
+        app.HandleRequest(a, CardAction.Delete);
+        Check(a.Deleted != null && !note.IsVisible, "Delete from desktop");
+        var menu = (System.Windows.Forms.ContextMenuStrip)typeof(App)
+            .GetField("trayMenu", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(app)!;
+        var where = Desktop.Pixels(todo.Handle).Location;
+        menu.Show(where);
+        Pump(90);
+        var recent = menu.Items.OfType<System.Windows.Forms.ToolStripMenuItem>().Single(m => m.Text == "最近删除");
+        Check(recent.DropDownItems.Count == 1, "Trash is accessible from the tray");
+        recent.DropDownItems[0].PerformClick();
+        menu.Close();
+        Pump(80);
+        var restoredNote = app.Windows.OfType<CardWindow>().Single(w => w.Card == a);
+        Check(a.Deleted == null && restoredNote.IsVisible && restoredNote.Editor.NoteText.Text == note.Editor.NoteText.Text, "Recover from recently deleted");
+        menu.Show(where);
+        Pump();
+        menu.Items.OfType<System.Windows.Forms.ToolStripMenuItem>().Single(m => m.Text == "新建待办").PerformClick();
+        menu.Close();
+        Pump();
+        Check(app.Windows.OfType<CardWindow>().Count() == 3, "New card from menu");
+        Click(restoredNote.More);
+        Pump();
+        var popup = PresentationSource.CurrentSources.Cast<PresentationSource>().Select(p => p.RootVisual)
+            .OfType<FrameworkElement>().SelectMany(v => Descendants<ContextMenu>(v)).FirstOrDefault(m => m.IsOpen);
+        Check(popup != null && popup.Items.Count >= 6, "Card action menu opens");
+        popup!.IsOpen = false;
+        app.HandleRequest(a, CardAction.Merge);
+        Check(a.HasStack && restoredNote.StackPeek.IsVisible, "Stack via card menu");
+        var pair = a.Page(1);
+        app.Reveal(pair);
+        Pump(240);
+        Check(restoredNote.Card == pair, "Tray selects desired page");
+        app.HandleRequest(pair, CardAction.Hide);
+        Check(!restoredNote.IsVisible && a.Hidden, "Hide both pages");
+        app.RevealAll();
+        Check(restoredNote.IsVisible && restoredNote.Card == pair, "Show stack after hiding");
+        app.HandleRequest(pair, CardAction.Delete);
+        Check(pair.Deleted != null && a.Deleted == null && !a.HasStack &&
+              !restoredNote.StackPeek.IsVisible && restoredNote.Editor.NoteView.IsVisible, "Delete visible partner only");
+        app.Reveal(pair);
+        app.HandleRequest(a, CardAction.Merge);
+        pair = a.Page(1);
+        app.HandleRequest(a, CardAction.Delete);
+        Check(pair.Deleted == null && a.Deleted.HasValue && app.Windows.OfType<CardWindow>()
+            .Any(w => w.Card == pair && !w.StackPeek.IsVisible), "Delete host keeps other page intact");
+    }
+
+    private static void TestDesktop(CardWindow note)
+    {
+        var rect = Desktop.Pixels(note.Handle);
+        var pt = new System.Drawing.Point(rect.Left + 60, rect.Top + 60);
+        var cover = new Window { Title = "桌面显示测试", Width = rect.Width + 40, Height = rect.Height + 40,
+            Left = note.Left - 20, Top = note.Top - 20, ShowInTaskbar = true };
+        cover.Show(); cover.Activate();
+        Desktop.Lower(note.Handle);
+        Pump(220);
+        Check(WindowFromPoint(pt) != note.Handle, "Application covers the unpinned card");
+        Console.WriteLine($"Before: foreground={ClassName(GetForegroundWindow())} hit={ClassName(WindowFromPoint(pt))}, bounds={rect}");
+        bool visible, minimized;
+        bool sent = false;
+        try
+        {
+            ShowDesktopShortcut();
+            sent = true;
+            Pump(900);
+            minimized = IsIconic(new System.Windows.Interop.WindowInteropHelper(cover).Handle);
+            Console.WriteLine($"Desktop active={Desktop.IsDesktopActive()}, cover minimized={minimized}, card hit={WindowFromPoint(pt) == note.Handle}, fg={ClassName(GetForegroundWindow())}, hit={ClassName(WindowFromPoint(pt))}");
+            Pump(160);
+            visible = WindowFromPoint(pt) == note.Handle;
+            Check((GetStyle(note.Handle,-20) & 8)==0, "Desktop card never stays topmost");
+            Console.WriteLine($"After: {Inspect(note.Handle)} / {Inspect(GetShellWindow())} / hit={ClassName(WindowFromPoint(pt))}");
+        }
+        finally
+        {
+            if (sent) ShowDesktopShortcut();
+            Pump(800);
+            Check(WindowFromPoint(pt) != note.Handle, "Card no longer covers applications after Win+D is reversed");
+            cover.Close();
+        }
+        Check(minimized || visible, "Show desktop reached");
+        Check(visible, "Card receives pointer hits on the desktop");
+    }
+}
