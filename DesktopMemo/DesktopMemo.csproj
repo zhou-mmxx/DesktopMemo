@@ -6,7 +6,7 @@
     <AssemblyName>备忘录</AssemblyName>
     <ApplicationIcon>Memo.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.5.0</Version>
+    <Version>1.5.1</Version>
     <Product>桌面备忘录</Product>
     <Description>本地笔记本、桌面便签与待办事项</Description>
     <UseWPF>true</UseWPF>

@@ -1,0 +1,43 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ControlTemplate x:Key="NotebookArtwork" TargetType="Control">
+    <Canvas Width="332" Height="166">
+      <Ellipse Width="223" Height="25" Canvas.Left="65" Canvas.Top="129" Fill="#18BB8A13"/>
+      <Path Stroke="#D9AF50" StrokeThickness="1.6" StrokeDashArray="3 3" StrokeDashCap="Round"
+            Data="M5,102 C16,123 61,126 65,95 C69,73 36,77 41,93 C50,115 79,111 104,97 M244,67 Q286,74 303,42"/>
+      <Path Fill="#EBB938" Data="M63,27 Q65,39 75,40 Q65,42 63,52 Q61,42 51,40 Q61,39 63,27 M278,78 Q280,88 289,89 Q280,90 278,100 Q276,90 267,89 Q276,87 278,78"/>
+      <Path Stroke="#4B6F63" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+            Data="M247,128 Q271,127 301,101 M242,125 Q273,101 282,46"/>
+      <Path Fill="#608A72" Data="M279,56 C268,45 273,26 286,18 Q296,40 279,56 M290,110 Q307,85 321,96 Q310,113 290,110 M276,119 Q290,125 310,113 Q285,105 276,119"/>
+      <Path Fill="#86A989" Data="M270,80 Q265,53 248,50 Q249,73 270,80 M273,72 Q299,70 304,51 Q280,50 273,72 M269,124 Q253,115 266,98 Q279,108 269,124"/>
+      <Canvas>
+        <Canvas.RenderTransform><RotateTransform Angle="-9" CenterX="162" CenterY="85"/></Canvas.RenderTransform>
+        <Path Fill="#E2A53B" Stroke="#674D25" StrokeThickness="2" StrokeLineJoin="Round"
+              Data="M89,37 Q125,29 164,50 Q205,32 246,42 L241,143 Q207,133 163,150 Q123,133 85,139 Z"/>
+        <Path Fill="#FFCF53" Stroke="#674D25" StrokeThickness="2" StrokeLineJoin="Round"
+              Data="M85,34 Q127,22 164,45 Q209,28 244,36 L240,138 Q208,128 163,145 Q124,126 81,135 Z"/>
+        <Path Fill="#FFFDF4" Stroke="#725932" StrokeThickness="1.8" StrokeLineJoin="Round"
+              Data="M92,29 Q129,20 164,43 Q202,22 239,30 L234,130 Q207,121 163,139 Q131,121 87,128 Z"/>
+        <Path Fill="#FFF3D0" Data="M157,39 L164,44 L171,40 L170,135 L163,138 L156,134 Z"/>
+        <Path Stroke="#AD9055" StrokeThickness="1.7" StrokeLineJoin="Round" Data="M164,42 L163,138"/>
+        <Path Stroke="#CAAA64" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+              Data="M105,64 Q127,62 147,74 M104,77 Q126,75 145,86 M103,90 Q125,88 145,98 M103,103 Q119,102 130,107 M190,60 Q203,56 220,56 M189,77 Q202,73 218,73 M188,94 Q201,90 217,90"/>
+        <Path Stroke="#987546" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+              Data="M106,46 Q124,44 144,55"/>
+        <Path Stroke="#568367" StrokeThickness="2.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+              Data="M175,64 L178,67 L184,58 M174,81 L177,84 L183,75 M173,98 L176,101 L182,92"/>
+        <Path Fill="#729887" Stroke="#46665D" StrokeThickness="1.5" Data="M199,27 L211,26 L209,51 L204,46 L198,52 Z"/>
+        <Path Fill="#F3A06C" Stroke="#805B37" StrokeThickness="1.5" Data="M132,123 L142,126 L141,149 L136,144 L131,147 Z"/>
+      </Canvas>
+      <Canvas>
+        <Canvas.RenderTransform><RotateTransform Angle="33" CenterX="232" CenterY="94"/></Canvas.RenderTransform>
+        <Path Fill="#FFCC52" Stroke="#72532D" StrokeThickness="2" StrokeLineJoin="Round"
+              Data="M226,51 Q232,45 239,51 V130 L232,148 L226,130 Z"/>
+        <Path Fill="#F2A477" Stroke="#72532D" StrokeThickness="1.8" Data="M226,61 L226,51 Q232,45 239,51 V61 Z"/>
+        <Path Fill="#F5D7AC" Stroke="#72532D" StrokeThickness="1.5" Data="M226,130 L239,130 L232,148 Z"/>
+        <Path Fill="#62492C" Data="M229,141 H235 L232,148 Z"/>
+        <Path Stroke="#BD8533" StrokeThickness="1.5" Data="M235,63 V129"/>
+      </Canvas>
+    </Canvas>
+  </ControlTemplate>
+</ResourceDictionary>

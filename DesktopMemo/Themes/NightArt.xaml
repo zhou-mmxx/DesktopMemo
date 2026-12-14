@@ -1,0 +1,89 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ControlTemplate x:Key="NotebookArtwork" TargetType="Control">
+    <Canvas Width="332" Height="166">
+      <!-- The light fades out fully within the bounds of the illustration. -->
+      <Ellipse Canvas.Left="60" Canvas.Top="1" Width="226" Height="138">
+        <Ellipse.Fill>
+          <RadialGradientBrush GradientOrigin=".5,.37">
+            <GradientStop Offset="0" Color="#365C83B2"/>
+            <GradientStop Offset="1" Color="#005C83B2"/>
+          </RadialGradientBrush>
+        </Ellipse.Fill>
+      </Ellipse>
+      <Ellipse Canvas.Left="119" Canvas.Top="0" Width="108" Height="89">
+        <Ellipse.Fill>
+          <RadialGradientBrush>
+            <GradientStop Color="#29F6DB9B" Offset="0"/>
+            <GradientStop Color="#00F6DB9B" Offset="1"/>
+          </RadialGradientBrush>
+        </Ellipse.Fill>
+      </Ellipse>
+      <Path Fill="#E6D5AE" Data="M175,22 C160,22 154,41 166,50 C175,56 188,52 191,42 C178,48 166,35 175,22 Z"/>
+      <Path Fill="#A1B4CF" Data="M104,23 Q104.8,29 110,30 Q104.8,31 104,37 Q103.2,31 98,30 Q103.2,29 104,23 Z
+                                  M278,53 Q279,59 284,60 Q279,61 278,67 Q277,61 272,60 Q277,59 278,53 Z"/>
+      <Path Fill="#D4BB89" Data="M222,32 Q223,37 227,38 Q223,39 222,44 Q221,39 217,38 Q221,37 222,32 Z
+                                  M53,76 Q54,80 57,81 Q54,82 53,86 Q52,82 49,81 Q52,80 53,76 Z"/>
+      <Path Fill="#91A4BE" Data="M68,44 h2 v2 h-2 Z M132,46 h2 v2 h-2 Z M200,20 h2 v2 h-2 Z
+                                  M254,28 h2 v2 h-2 Z M296,83 h2 v2 h-2 Z M42,110 h2 v2 h-2 Z"/>
+
+      <Ellipse Canvas.Left="36" Canvas.Top="116" Width="274" Height="40">
+        <Ellipse.Fill>
+          <RadialGradientBrush>
+            <GradientStop Color="#91202630" Offset="0"/>
+            <GradientStop Color="#00202630" Offset="1"/>
+          </RadialGradientBrush>
+        </Ellipse.Fill>
+      </Ellipse>
+
+      <!-- The cover and page edges share the same shallow curve at the spine. -->
+      <Path Stroke="#61738A" StrokeThickness="1.25" StrokeLineJoin="Round" Fill="#233144"
+            Data="M83,64 C118,59 149,64 173,77 C197,64 228,59 263,64 L289,127
+                  Q290,131 286,131 C247,127 212,130 181,141 Q173,145 165,141
+                  C134,130 99,127 60,131 Q56,131 57,127 Z"/>
+      <Path Fill="#43566F" Stroke="#75879E" StrokeThickness="1" StrokeLineJoin="Round"
+            Data="M87,60 C121,56 148,61 173,75 C198,61 225,56 259,60 L282,126
+                  C239,121 204,125 173,137 C142,125 107,121 64,126 Z"/>
+      <Path Fill="#28374B" Stroke="#7B90AA" StrokeThickness="1" StrokeLineJoin="Round"
+            Data="M89,58 Q138,51 173,74 Q208,51 257,58 L278,122
+                  Q217,115 173,134 Q129,115 68,122 Z"/>
+      <Path StrokeLineJoin="Round" Stroke="#91A4BB" StrokeThickness="1.25"
+            Data="M93,52 C125,47 154,55 173,70 L173,133 C148,117 108,111 72,118 Z">
+        <Path.Fill>
+          <LinearGradientBrush StartPoint="0,.42" EndPoint="1,.57">
+            <GradientStop Offset="0" Color="#40536C"/>
+            <GradientStop Offset=".68" Color="#4D627C"/>
+            <GradientStop Offset="1" Color="#354760"/>
+          </LinearGradientBrush>
+        </Path.Fill>
+      </Path>
+      <Path StrokeLineJoin="Round" Stroke="#91A4BB" StrokeThickness="1.25"
+            Data="M253,52 C221,47 192,55 173,70 L173,133 C198,117 238,111 274,118 Z">
+        <Path.Fill>
+          <LinearGradientBrush StartPoint="0,.53" EndPoint="1,.48">
+            <GradientStop Offset="0" Color="#33465E"/>
+            <GradientStop Offset=".3" Color="#516681"/>
+            <GradientStop Offset="1" Color="#3D4D64"/>
+          </LinearGradientBrush>
+        </Path.Fill>
+      </Path>
+      <Path Stroke="#BDCDDB" StrokeThickness="1.4" StrokeLineJoin="Round" Fill="Transparent"
+            Data="M93,52 C125,47 154,55 173,70 C192,55 221,47 253,52"/>
+      <Path Stroke="#9CACC0" Opacity=".74" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+            Data="M103,73 C122,71 142,75 157,82 M100,85 C120,83 142,87 156,94 M96,97 Q116,95 132,99
+                  M189,82 C204,75 224,71 243,73 M190,94 C204,87 226,83 246,85 M191,106 Q211,98 232,97"/>
+      <Path Stroke="#CCB98F" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+            Data="M106,62 Q120,61 131,64"/>
+      <Path Fill="#182434" Opacity=".45" Data="M220,117 L233,116 L242,145 L234,142 L229,148 Z"/>
+      <Path Data="M218,117 L230,115.5 L238,144 L230.5,141 L226,147 Z">
+        <Path.Fill>
+          <LinearGradientBrush StartPoint="0,0" EndPoint=".2,1">
+            <GradientStop Color="#9B8459" Offset="0"/>
+            <GradientStop Color="#D3B57B" Offset=".56"/>
+            <GradientStop Color="#B79460" Offset="1"/>
+          </LinearGradientBrush>
+        </Path.Fill>
+      </Path>
+    </Canvas>
+  </ControlTemplate>
+</ResourceDictionary>

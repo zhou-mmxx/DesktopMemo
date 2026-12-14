@@ -1,10 +1,13 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <LinearGradientBrush x:Key="Banner" StartPoint="0,0" EndPoint="1,0.4">
-    <GradientStop Color="#282E40" Offset="0"/>
-    <GradientStop Color="#3E3850" Offset="1"/>
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="NightArt.xaml"/>
+  </ResourceDictionary.MergedDictionaries>
+  <LinearGradientBrush x:Key="Banner" StartPoint="0,0.65" EndPoint="1,0.2">
+    <GradientStop Color="#242932" Offset="0"/>
+    <GradientStop Color="#272F3B" Offset="0.60"/>
+    <GradientStop Color="#2B3543" Offset="1"/>
   </LinearGradientBrush>
-  <Visibility x:Key="MoonVisibility">Visible</Visibility>
   <SolidColorBrush x:Key="WindowSurface" Color="#191C22"/>
   <SolidColorBrush x:Key="PanelSurface" Color="#252932"/>
   <SolidColorBrush x:Key="SidebarSurface" Color="#20232A"/>
@@ -47,7 +50,7 @@
   <SolidColorBrush x:Key="BookPurple" Color="#BDA2EE"/>
   <SolidColorBrush x:Key="Honey" Color="#F2C66D"/>
   <SolidColorBrush x:Key="OnHoney" Color="#332510"/>
-  <SolidColorBrush x:Key="BannerText" Color="#E3C68F"/>
+  <SolidColorBrush x:Key="BannerText" Color="#C7C5BD"/>
   <SolidColorBrush x:Key="NoteTint" Color="#453B2A"/>
   <SolidColorBrush x:Key="NoteIcon" Color="#F0C778"/>
   <SolidColorBrush x:Key="ListTint" Color="#233E38"/>
@@ -85,17 +88,4 @@
   <SolidColorBrush x:Key="ScrollThumb" Color="#72B6BBC6"/>
   <SolidColorBrush x:Key="ToggleOff" Color="#606373"/>
   <SolidColorBrush x:Key="ToggleDot" Color="#352712"/>
-  <SolidColorBrush x:Key="ArtPaper" Color="#3B3D50"/>
-  <SolidColorBrush x:Key="ArtFold" Color="#45485C"/>
-  <SolidColorBrush x:Key="ArtInk" Color="#D9BA78"/>
-  <SolidColorBrush x:Key="ArtBorder" Color="#98743D"/>
-  <SolidColorBrush x:Key="ArtRule" Color="#C8AD72"/>
-  <SolidColorBrush x:Key="ArtBold" Color="#EBD197"/>
-  <SolidColorBrush x:Key="ArtCheck" Color="#8CD2AE"/>
-  <SolidColorBrush x:Key="ArtStem" Color="#629784"/>
-  <SolidColorBrush x:Key="ArtLeaf" Color="#6CA58B"/>
-  <SolidColorBrush x:Key="ArtLeafLight" Color="#89BA9E"/>
-  <SolidColorBrush x:Key="ArtDash" Color="#D2AB68"/>
-  <SolidColorBrush x:Key="ArtShadow" Color="#370B0911"/>
-  <SolidColorBrush x:Key="ArtStar" Color="#F5CE79"/>
 </ResourceDictionary>

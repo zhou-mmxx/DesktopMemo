@@ -176,6 +176,24 @@ internal static class Program
         }
         var home = app.OpenNotebook();
         var initial = app.Preference;
+        // Exercise the actual home view before switching to the editor.
+        app.SetAppearance(Appearance.Light);
+        Pump(80);
+        var art = Descendants<NotebookArt>(home.Shell).Single();
+        var day = art.Illustration.Template;
+        var daySize = art.RenderSize;
+        Check(day != null && daySize.Width > 0 && daySize.Height > 0, "Home has a daytime book illustration");
+        app.SetAppearance(Appearance.Dark);
+        Pump(80);
+        Check(art.Illustration.Template != null && !ReferenceEquals(art.Illustration.Template, day)
+            && art.RenderSize == daySize, "Night uses separate artwork without resizing the header");
+        var banner = (LinearGradientBrush)home.FindResource("Banner");
+        Check(banner.GradientStops.All(stop => Contrast(new SolidColorBrush(stop.Color), home.DateLine.Foreground) >= 4.5),
+            "Date remains legible across the night header");
+        app.SetAppearance(Appearance.Light);
+        Pump(80);
+        Check(ReferenceEquals(art.Illustration.Template, home.FindResource("NotebookArtwork"))
+            && art.RenderSize == daySize, "Switching back to light restores the day template");
         var card = app.Windows.OfType<CardWindow>().First(w => w.IsVisible && !w.Card.IsList);
         var page = card.Card;
         var other = app.OpenSeparate(page)!;
@@ -398,6 +416,11 @@ internal static class Program
             CaptureLibrary(home, "demo-home");
             app.SetAppearance(Appearance.Dark);
             CaptureLibrary(home, "demo-night");
+            double regularWidth = home.Width;
+            home.Width = home.MinWidth;
+            CaptureLibrary(home, "demo-night-narrow");
+            home.Width = regularWidth;
+            Pump(70);
             var card = app.Windows.OfType<CardWindow>().Single();
             // Use enough height to show the sample checklist without clipping.
             card.Height = 232;

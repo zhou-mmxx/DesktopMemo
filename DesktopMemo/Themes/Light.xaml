@@ -1,10 +1,12 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="DayArt.xaml"/>
+  </ResourceDictionary.MergedDictionaries>
   <LinearGradientBrush x:Key="Banner" StartPoint="0,0" EndPoint="1,0.4">
     <GradientStop Color="#FFF9E9" Offset="0"/>
     <GradientStop Color="#FFF0C4" Offset="1"/>
   </LinearGradientBrush>
-  <Visibility x:Key="MoonVisibility">Collapsed</Visibility>
   <SolidColorBrush x:Key="WindowSurface" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="PanelSurface" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="SidebarSurface" Color="#F7F7F5"/>
@@ -85,17 +87,4 @@
   <SolidColorBrush x:Key="ScrollThumb" Color="#449A8456"/>
   <SolidColorBrush x:Key="ToggleOff" Color="#D2D4D6"/>
   <SolidColorBrush x:Key="ToggleDot" Color="#FFFFFF"/>
-  <SolidColorBrush x:Key="ArtPaper" Color="#FFFDF4"/>
-  <SolidColorBrush x:Key="ArtFold" Color="#FFF3D0"/>
-  <SolidColorBrush x:Key="ArtInk" Color="#725932"/>
-  <SolidColorBrush x:Key="ArtBorder" Color="#674D25"/>
-  <SolidColorBrush x:Key="ArtRule" Color="#CAAA64"/>
-  <SolidColorBrush x:Key="ArtBold" Color="#987546"/>
-  <SolidColorBrush x:Key="ArtCheck" Color="#568367"/>
-  <SolidColorBrush x:Key="ArtStem" Color="#4B6F63"/>
-  <SolidColorBrush x:Key="ArtLeaf" Color="#608A72"/>
-  <SolidColorBrush x:Key="ArtLeafLight" Color="#86A989"/>
-  <SolidColorBrush x:Key="ArtDash" Color="#D9AF50"/>
-  <SolidColorBrush x:Key="ArtShadow" Color="#18BB8A13"/>
-  <SolidColorBrush x:Key="ArtStar" Color="#EBB938"/>
 </ResourceDictionary>
