@@ -21,6 +21,9 @@
     </Grid.RowDefinitions>
     <DockPanel VerticalAlignment="Center">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="OpenWindow" Style="{StaticResource SmallIcon}" Content="&#xE8A7;" Click="OpenWindowClick"
+                ToolTip="在独立窗口打开（Ctrl+Shift+O）" AutomationProperties.Name="在独立窗口打开"
+                FontSize="16" Margin="0,0,4,0"/>
         <Button x:Name="Star" Style="{StaticResource SmallIcon}" Click="FavoriteClick" FontSize="18"
                 Width="34" Height="32" Margin="0,0,9,0" AutomationProperties.Name="切换收藏"/>
         <Button x:Name="DesktopButton" Style="{StaticResource AccentAction}" Click="DesktopClick" Height="34" Padding="12,0" Margin="0,0,6,0">

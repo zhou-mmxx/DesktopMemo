@@ -135,12 +135,14 @@ internal static class Program
                 TestLargeStack(root);
             }
             TestNotebook(app, Path.Combine(root, "integration"));
+            TestNotebookUpdates(app, Path.Combine(root, "integration"));
             Console.WriteLine($"Passed: {passed}. Images: {output}");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         finally
         {
+            foreach (var window in app.Windows.OfType<NoteWindow>().ToList()) window.Close();
             foreach (var window in app.Windows.OfType<NotebookWindow>().ToList()) window.Close();
             foreach (var window in app.Windows.OfType<CardWindow>().ToList()) window.Dismiss();
             app.Shutdown();
@@ -154,6 +156,126 @@ internal static class Program
                 if (!Directory.EnumerateFileSystemEntries(root).Any()) Directory.Delete(root);
             }
         }
+    }
+
+    private static void TestNotebookUpdates(App app, string directory)
+    {
+        using var reader = new MemoStore(directory);
+        var library = app.OpenNotebook();
+        var initial = app.DefaultBook;
+        var note = app.CreatePage(false, initial);
+        note.Title = "清晨的海岸";
+        note.Body = "早上六点到达灯塔，沿着石阶往下走。\r\n海面上还有一层薄雾。";
+        app.EditPage(note, true);
+        var checklist = app.CreatePage(true, initial);
+        checklist.Title = "出差清单";
+        checklist.Tasks.Add(new Todo { Text = "订车票" });
+        app.EditPage(checklist, true);
+        var archived = app.CreatePage(false, initial);
+        archived.Title = "上个月的草稿";
+        app.TrashPage(archived);
+        library.Navigate(Shelf.Book,initial);
+        Pump(90);
+        Check(library.BookMenu.IsVisible && library.Results().Contains(note), "The original notebook can be managed");
+        Check(app.ChangeBook(initial, "随身手记") && app.DefaultBook == "随身手记", "Rename the original notebook");
+        Check(note.Book == "随身手记" && archived.Book == note.Book && checklist.Book == note.Book,
+            "Notebook rename includes active and archived notes");
+        Check(reader.LoadBooks().Contains("随身手记") && !reader.LoadBooks().Contains(initial)
+              && reader.Load().Single(p => p.Id == archived.Id).Book == note.Book, "Renamed notebook persists");
+        Check(!app.ChangeBook(note.Book, "  ") && !app.ChangeBook(note.Book, "项目记录"), "Reject empty or duplicate names");
+        library.Home();
+        library.Create(false);
+        Check(library.Current!.Book == "随身手记", "Home creates notes in the renamed notebook");
+        library.OpenPage(note);
+        Click(library.Document.OpenWindow);
+        Pump(120);
+        var first = app.Windows.OfType<NoteWindow>().Single(w => w.Page == note);
+        Check(first.Owner == null && first.ShowInTaskbar && first.Document.Body.Text == note.Body,
+            "Independent note window shows the selected page");
+        var standalone = app.OpenSeparate(checklist)!;
+        Check(standalone != first && standalone.IsVisible && first.IsVisible, "Two independent editors can be open together");
+        first.WindowState = WindowState.Minimized;
+        Check(app.OpenSeparate(note) == first && first.WindowState != WindowState.Minimized, "Reopen raises the same editor");
+        app.SetDesktop(note, true);
+        var card = app.Windows.OfType<CardWindow>().Single(w => w.Host == note);
+        first.Document.Body.Text += "\r\n十分钟后，太阳出来了。";
+        Check(library.Document.Body.Text == note.Body && card.Editor.NoteText.Text == note.Body,
+            "Independent edits reach notebook and desktop");
+        library.Document.PageName.Text = "灯塔旁的日出";
+        Check(first.Title.Contains(note.Title) && first.Document.PageName.Text == note.Title,
+            "Renaming updates the independent window title");
+        card.Editor.NoteText.Text += "\r\n下次记得带上相机。";
+        Check(first.Document.Body.Text == note.Body, "Card edits update an independent editor");
+        card.Editor.NoteText.Text = "沿着灯塔旁的小路慢慢走。\r\n\r\n海面上还浮着薄雾，太阳刚从地平线升起来。";
+        app.Flush();
+        CaptureVisual(first.CanvasRoot, "standalone-note");
+        library.Close();
+        Check(first.IsVisible && standalone.IsVisible, "Closing the library keeps independent editors");
+        first.Document.Body.Text += "\r\n回去整理照片。";
+        standalone.Document.NewItem.Text = "带充电器";
+        Click(standalone.Document.SubmitTask);
+        Pump(520);
+        var reopened = reader.Load();
+        Check(reopened.Single(p => p.Id == note.Id).Body == note.Body &&
+              reopened.Single(p => p.Id == checklist.Id).Tasks.Count == 2, "Independent autosave without library");
+        Click(first.BackToBook);
+        library = app.Windows.OfType<NotebookWindow>().Single();
+        Check(library.Current == note && library.Document.Body.Text == note.Body, "Return from window to its notebook page");
+        app.TrashPage(checklist);
+        Check(!standalone.IsVisible && app.OpenSeparate(checklist) == null, "Trash closes that editor and blocks stale open");
+        first.Close();
+        Check(card.IsVisible && library.IsVisible, "Closing a detached window does not remove the page");
+        library.Navigate(Shelf.Trash);
+        library.Search.Text = checklist.PageTitle;
+        CaptureLibrary(library, "trash-preview");
+        var trashButton = Descendants<Button>(library.Tiles)
+            .Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "永久删除");
+        Click(trashButton);
+        Check(library.Dialog.IsVisible && library.DialogText.Text.Contains(checklist.Title) &&
+            app.Pages.Contains(checklist), "Permanent deletion requires confirmation for the named note");
+        CaptureLibrary(library, "trash-confirm");
+        Click(library.CancelAction);
+        Check(app.Pages.Contains(checklist) && !library.Dialog.IsVisible, "Cancel leaves trash unchanged");
+        Check(!app.PurgeTrash([note,checklist], out _), "Reject a mixed live and archived selection");
+        Click(trashButton);
+        Click(library.ConfirmAction);
+        Check(!app.Pages.Contains(checklist) && reader.Load().All(p => p.Id != checklist.Id) &&
+              app.Pages.Contains(archived), "Individual purge removes only the targeted note and its tasks");
+        app.RestorePage(checklist);
+        Check(!app.Pages.Contains(checklist) && !app.Windows.OfType<CardWindow>().Any(w => w.Host == checklist),
+            "Purged note cannot be restored by a stale action");
+        var keep = app.CreatePage(false, app.DefaultBook);
+        app.TrashPage(keep);
+        library.Search.Text = archived.Title;
+        Pump(240);
+        int count = app.Pages.Count(m => m.Deleted != null);
+        Click(library.EmptyTrash);
+        Check(library.DialogText.Text.Contains($"全部 {count} 篇") && library.Results().Count() < count,
+            "Filtered trash warns about total scope");
+        app.RestorePage(keep);
+        Click(library.ConfirmAction);
+        Check(library.Dialog.IsVisible && app.Pages.Contains(archived), "Stale confirmation cannot purge changed trash");
+        Click(library.CancelAction);
+        library.Search.Clear();
+        Pump(230);
+        var protectedIds = app.Pages.Where(m => m.Deleted == null).Select(m => m.Id).ToHashSet();
+        Click(library.EmptyTrash);
+        Click(library.ConfirmAction);
+        Check(!library.EmptyTrash.IsEnabled && !library.Results().Any() &&
+            reader.Load().Select(m => m.Id).ToHashSet().SetEquals(protectedIds), "Clear trash preserves every live page");
+        Check(reader.Initialized, "Completed first launch recorded");
+        foreach (var live in app.Pages.ToList()) app.TrashPage(live);
+        var all = app.Pages.ToArray();
+        var stale = new Memo { Id = all.Last().Id, Deleted = DateTimeOffset.Now.AddDays(-1) };
+        bool refused = false;
+        try { reader.Purge([all.First(), stale]); }
+        catch (InvalidOperationException) { refused = true; }
+        Check(refused && reader.Load().Count == all.Length, "Stale database entry rolls back the entire purge");
+        Check(app.PurgeTrash(all, out _) && reader.Load().Count == 0, "Clear all archived notes including final entry");
+        using var empty = new MemoStore(directory);
+        Check(empty.Initialized && empty.Load().Count == 0 && empty.LoadBooks().Contains("随身手记"),
+            "Reopen an empty library without recreating notes or discarding notebook names");
+        library.Close();
     }
 
     private static void PreviewHome(App app, bool interactive)
@@ -202,9 +324,13 @@ internal static class Program
 
     private static void CaptureLibrary(NotebookWindow home, string name)
     {
+        CaptureVisual(home.Shell, name);
+    }
+
+    private static void CaptureVisual(FrameworkElement visual, string name)
+    {
         Pump(250);
-        home.UpdateLayout();
-        var visual = home.Shell;
+        visual.UpdateLayout();
         var image = new RenderTargetBitmap((int)visual.ActualWidth, (int)visual.ActualHeight,
             96, 96, PixelFormats.Pbgra32);
         image.Render(visual);
@@ -312,7 +438,7 @@ internal static class Program
         app.RestorePage(page);
         Check(page.Deleted == null && !page.OnDesktop && CardFor(page) == null, "Restore a notebook-only page without a card");
         Check(app.ChangeBook("工作笔记", "项目记录") && page.Book == "项目记录", "Renaming a notebook preserves its pages");
-        Check(app.ChangeBook("旅行手记", null) && tasks.Book == "" && tasks.Tasks.Count == 3, "Removing notebook preserves checklists");
+        Check(app.ChangeBook("旅行手记", null) && tasks.Book == app.DefaultBook && tasks.Tasks.Count == 3, "Removing notebook preserves checklists");
         app.SetDesktop(page, true);
         home.Home();
         CaptureLibrary(home, "notebook-home");

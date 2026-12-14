@@ -7,15 +7,14 @@ namespace DesktopMemo;
 public partial class PageEditor : UserControl
 {
     private App app = null!;
-    private NotebookWindow library = null!;
     private bool updating, preview;
     internal Memo? Page { get; private set; }
     public PageEditor() => InitializeComponent();
 
-    internal void Attach(App app, NotebookWindow window)
+    internal void Attach(App app, bool separate = false)
     {
         this.app = app;
-        library = window;
+        if (separate) OpenWindow.Visibility = Visibility.Collapsed;
     }
 
     internal void ClearPage()
@@ -100,10 +99,11 @@ public partial class PageEditor : UserControl
         else { preview = false; ShowMode(); Body.Focus(); }
         e.Handled = true;
     }
-    private void DesktopClick(object sender, RoutedEventArgs e) { if (Page != null) library.ToggleDesktop(Page); }
-    private void FavoriteClick(object sender, RoutedEventArgs e) { if (Page != null) library.ToggleFavorite(Page); }
-    private void SelectBook(object sender, RoutedEventArgs e) { if (Page != null) library.BookPicker(ChooseBook, Page); }
-    private void OptionsClick(object sender, RoutedEventArgs e) { if (Page != null) library.PageMenu(Page, PageOptions); }
+    private void OpenWindowClick(object sender, RoutedEventArgs e) { if (Page != null) app.OpenSeparate(Page); }
+    private void DesktopClick(object sender, RoutedEventArgs e) { if (Page != null) app.SetDesktop(Page, !Page.OnDesktop); }
+    private void FavoriteClick(object sender, RoutedEventArgs e) { if (Page != null) app.ToggleFavorite(Page); }
+    private void SelectBook(object sender, RoutedEventArgs e) { if (Page != null) NotebookWindow.BookPicker(app, ChooseBook, Page); }
+    private void OptionsClick(object sender, RoutedEventArgs e) { if (Page != null) NotebookWindow.PageMenu(app, Page, PageOptions); }
 
     private void DraftChanged(object sender, TextChangedEventArgs e)
     {

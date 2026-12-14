@@ -1,0 +1,64 @@
+namespace DesktopMemo;
+
+// Each editor is a top-level window with its own taskbar entry. Closing the
+// notebook must not tear down an open document or detach its desktop card.
+public partial class NoteWindow : Window
+{
+    private readonly App app;
+    internal Memo Page { get; }
+
+    internal NoteWindow(App app, Memo page, int position)
+    {
+        this.app = app;
+        Page = page;
+        InitializeComponent();
+        var area = SystemParameters.WorkArea;
+        Width = Math.Min(Width, area.Width);
+        Height = Math.Min(Height, area.Height);
+        double step = 28 * (position % 6);
+        Left = area.Left + Math.Min(area.Width - Width, (area.Width - Width) / 2 + step);
+        Top = area.Top + Math.Min(area.Height - Height, (area.Height - Height) / 2 + step);
+        Document.Attach(app, separate: true);
+        Document.LoadPage(page);
+        Sync();
+        ContentRendered += (_, _) =>
+        {
+            if (page.IsList) Document.NewItem.Focus();
+            else if (page.Title.Length == 0 && page.Body.Length == 0) Document.PageName.Focus();
+            else Document.Body.Focus();
+        };
+    }
+
+    internal void Sync()
+    {
+        Document.SyncContent();
+        Title = $"{Page.PageTitle} · 桌面备忘录";
+        Summary.Text = Page.IsList
+            ? $"已完成 {Page.Tasks.Count(t => t.Done)} / {Page.Tasks.Count} 项"
+            : $"{Page.Body.Count(c => !char.IsWhiteSpace(c))} 字";
+        SaveStatus(app.CurrentSaveStatus);
+    }
+
+    internal void SaveStatus(string text)
+    {
+        SaveLabel.Text = text;
+        SaveDot.Fill = NotebookWindow.BrushFor(text.Contains("失败") ? "#C55848" : text.Contains("正在") ? "#C99B29" : "#66A587");
+    }
+
+    private void BackToLibrary(object sender, RoutedEventArgs e) => app.OpenNotebook(Page);
+    private void SaveOnBlur(object? sender, EventArgs e) => app.Flush();
+
+    private void Shortcut(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        switch (e.Key)
+        {
+            case Key.W: Close(); break;
+            case Key.S: app.Flush(); break;
+            case Key.O: app.OpenNotebook(Page); break;
+            case Key.H: app.OpenNotebook(); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+}

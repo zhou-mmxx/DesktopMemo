@@ -5,6 +5,54 @@ namespace DesktopMemo;
 
 public partial class NotebookWindow
 {
+    private readonly DispatcherTimer clickTimer = new()
+        { Interval = TimeSpan.FromMilliseconds(System.Windows.Forms.SystemInformation.DoubleClickTime) };
+    private Memo? pendingOpen;
+
+    private void CancelPendingOpen()
+    {
+        clickTimer.Stop();
+        pendingOpen = null;
+    }
+
+    private void CompleteSingleClick(object? sender, EventArgs e)
+    {
+        var page = pendingOpen;
+        CancelPendingOpen();
+        if (page != null && page.Deleted == null && IsVisible) OpenPage(page);
+    }
+
+    // Keep the tile in place until Windows can distinguish a click from a
+    // double-click. Keyboard activation and accessibility invocations open immediately.
+    private void WirePageButton(Button button, Memo page)
+    {
+        bool pointer = false;
+        button.ToolTip = $"{page.PageTitle}\n单击阅读，双击在独立窗口打开";
+        button.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            pointer = true;
+            if (e.ClickCount != 2 || pendingOpen != page) return;
+            pointer = false;
+            CancelPendingOpen();
+            e.Handled = true;
+            app.OpenSeparate(page);
+        };
+        button.Click += (_, _) =>
+        {
+            if (!pointer) { OpenPage(page); return; }
+            pointer = false;
+            CancelPendingOpen();
+            pendingOpen = page;
+            clickTimer.Start();
+        };
+        button.PreviewMouseRightButtonUp += (_, e) =>
+        {
+            CancelPendingOpen();
+            PageMenu(app, page, button, true);
+            e.Handled = true;
+        };
+    }
+
     private static readonly Dictionary<string, SolidColorBrush> Palette = [];
     internal static SolidColorBrush BrushFor(string hex)
     {
@@ -42,7 +90,7 @@ public partial class NotebookWindow
         panel.Children.Add(child);
     }
 
-    private Button SideItem(Panel target, string title, string glyph, bool chosen, Action click,
+    private Button SideItem(Panel target, string title, string glyph, bool chosen, Action? click,
         int? number = null, string color = "#646762")
     {
         var line = new DockPanel();
@@ -66,7 +114,7 @@ public partial class NotebookWindow
         };
         if (title.Length > 10) button.ToolTip = title;
         AutomationProperties.SetName(button, title);
-        button.Click += (_, _) => click();
+        if (click != null) button.Click += (_, _) => click();
         target.Children.Add(button);
         return button;
     }
@@ -86,19 +134,19 @@ public partial class NotebookWindow
             app.Pages.Count(p => p.Deleted != null));
         string[] colors = ["#A57A31", "#488477", "#6A83BD", "#AF7263", "#8C79AE"];
         int index = 0;
-        foreach (string name in app.Books.Prepend(""))
+        foreach (string name in app.VisibleBooks)
         {
             var button = SideItem(Bookshelf, NameOf(Shelf.Book, name), "\uE82D",
                 location(Shelf.Book) && book == name, () => Navigate(Shelf.Book, name),
                 all.Count(p => p.Book == name), colors[index++ % colors.Length]);
-            if (name == "") continue;
             button.PreviewMouseRightButtonUp += (_, e) => { BookOptions(button, name); e.Handled = true; };
         }
         RecentLabel.Visibility = all.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         foreach (var page in all.Take(5))
         {
-            SideItem(Recent, page.PageTitle, page.IsList ? "\uE73A" : "\uE8A5", page == Current,
-                () => OpenPage(page), null, "#8A8D87");
+            var button = SideItem(Recent, page.PageTitle, page.IsList ? "\uE73A" : "\uE8A5", page == Current,
+                null, null, "#8A8D87");
+            WirePageButton(button, page);
         }
     }
 
@@ -119,7 +167,7 @@ public partial class NotebookWindow
         inside.RowDefinitions.Add(new RowDefinition());
         if (!compact) inside.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
 
-        var top = new DockPanel { Margin = new Thickness(0, 0, trash ? 45 : 63, 0) };
+        var top = new DockPanel { Margin = new Thickness(0, 0, 63, 0) };
         var icon = new Border
         {
             Background = BrushFor(page.IsList ? "#E3F3EB" : "#FFF2CC"), CornerRadius = new CornerRadius(8),
@@ -187,8 +235,19 @@ public partial class NotebookWindow
         var open = new Button { Style = (Style)FindResource("PageTile"), Content = inside };
         if (page.PageTitle.Length > 7) open.ToolTip = page.PageTitle;
         AutomationProperties.SetName(open, (trash ? "恢复 " : "打开 ") + page.PageTitle);
-        open.Click += (_, _) => OpenPage(page);
-        open.PreviewMouseRightButtonUp += (_, e) => { PageMenu(page, open); e.Handled = true; };
+        if (trash)
+        {
+            open.Click += (_, _) => OpenPage(page);
+            open.PreviewMouseRightButtonUp += (_, e) =>
+            {
+                var menu = MenuFor(open);
+                MenuAction(menu, "恢复笔记", "\uE7A7", () => OpenPage(page));
+                MenuAction(menu, "永久删除", "\uE74D", () => ConfirmPurge(page));
+                menu.IsOpen = true;
+                e.Handled = true;
+            };
+        }
+        else WirePageButton(open, page);
         tile.Children.Add(open);
         var actions = new StackPanel
         {
@@ -196,13 +255,16 @@ public partial class NotebookWindow
             VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0,compact ? 11 : 18,11,0)
         };
         if (trash)
+        {
             actions.Children.Add(Tool("\uE7A7", "恢复笔记", () => OpenPage(page), "#557D61"));
+            actions.Children.Add(Tool("\uE74D", "永久删除", () => ConfirmPurge(page), "#B6382B"));
+        }
         else
         {
             actions.Children.Add(Tool(page.Favorite ? "\uE735" : "\uE734", page.Favorite ? "取消收藏" : "收藏",
-                () => ToggleFavorite(page), page.Favorite ? "#DB9B16" : "#888B84"));
+                () => app.ToggleFavorite(page), page.Favorite ? "#DB9B16" : "#888B84"));
             actions.Children.Add(Tool("\uE7F4", page.OnDesktop ? "从桌面移除，保留笔记" : "放到桌面",
-                () => ToggleDesktop(page), page.OnDesktop ? "#89641C" : "#92958F"));
+                () => app.SetDesktop(page, !page.OnDesktop), page.OnDesktop ? "#89641C" : "#92958F"));
             if (page.OnDesktop) ((Button)actions.Children[1]).Background = BrushFor("#FFF3D0");
         }
         tile.Children.Add(actions);
@@ -216,47 +278,43 @@ public partial class NotebookWindow
         return Regex.Replace(source, @"^- ", "•  ", RegexOptions.Multiline).Replace("**", "");
     }
 
-    internal void ToggleFavorite(Memo page)
-    {
-        page.Favorite = !page.Favorite;
-        app.EditPage(page, true, false);
-    }
-
-    internal void ToggleDesktop(Memo page) => app.SetDesktop(page, !page.OnDesktop);
-
-    internal void BookPicker(FrameworkElement anchor, Memo page)
+    internal static void BookPicker(App app, FrameworkElement anchor, Memo page)
     {
         var menu = MenuFor(anchor);
-        foreach (var name in app.Books.Prepend(""))
+        foreach (var name in app.VisibleBooks)
             MenuAction(menu, NameOf(Shelf.Book, name), page.Book == name ? "\uE73E" : "\uE82D",
                 () => { page.Book = name; app.EditPage(page, true, false); });
         menu.Items.Add(new Separator());
-        MenuAction(menu, "新建笔记本", "\uE710", CreateBookForPage);
+        MenuAction(menu, "新建笔记本", "\uE710", () => app.OpenNotebook(page).CreateBookForPage());
         menu.IsOpen = true;
     }
 
-    internal void PageMenu(Memo page, FrameworkElement anchor)
+    internal static void PageMenu(App app, Memo page, FrameworkElement anchor, bool tile = false)
     {
+        if (page.Deleted != null) return;
         var menu = MenuFor(anchor);
-        if (page.Deleted != null) MenuAction(menu,"恢复笔记","\uE7A7",() => OpenPage(page));
-        else
+        bool separate = GetWindow(anchor) is NoteWindow;
+        if (tile || separate)
+            MenuAction(menu, "在笔记本中打开", "\uE8A7", () => app.OpenNotebook(page));
+        if (!separate)
+            MenuAction(menu, "在独立窗口打开", "\uE8A7", () => app.OpenSeparate(page));
+        menu.Items.Add(new Separator());
+        if (page.OnDesktop)
+            MenuAction(menu, "定位桌面卡片", "\uE7F4", () => app.Reveal(page));
+        MenuAction(menu, page.OnDesktop ? "从桌面移除" : "放到桌面", "\uE8C8", () => app.SetDesktop(page, !page.OnDesktop));
+        MenuAction(menu, page.Favorite ? "取消收藏" : "收藏", "\uE734", () => app.ToggleFavorite(page));
+        if (page.IsList && page.LastRemoval != null)
         {
-            if (Current == null) MenuAction(menu, "打开笔记", "\uE8A7", () => OpenPage(page));
-            if (page.OnDesktop)
-                MenuAction(menu, "定位桌面卡片", "\uE7F4", () => app.Reveal(page));
-            MenuAction(menu, page.OnDesktop ? "从桌面移除" : "放到桌面", "\uE8C8", () => ToggleDesktop(page));
-            MenuAction(menu, page.Favorite ? "取消收藏" : "收藏", "\uE734", () => ToggleFavorite(page));
-            if (page.IsList && page.LastRemoval != null)
-                MenuAction(menu, "撤销移除待办", "\uE7A7", () =>
-                {
-                    if (page.LastRemoval is not { } undo) return;
-                    page.Tasks.Insert(Math.Min(undo.Index,page.Tasks.Count),undo.Item);
-                    page.LastRemoval = null;
-                    app.EditPage(page,true);
-                });
-            menu.Items.Add(new Separator());
-            MenuAction(menu, "移到回收站", "\uE74D", () => app.TrashPage(page));
+            MenuAction(menu, "撤销移除待办", "\uE7A7", () =>
+            {
+                if (page.LastRemoval is not { } undo) return;
+                page.Tasks.Insert(Math.Min(undo.Index,page.Tasks.Count),undo.Item);
+                page.LastRemoval = null;
+                app.EditPage(page,true);
+            });
         }
+        menu.Items.Add(new Separator());
+        MenuAction(menu, "移到回收站", "\uE74D", () => app.TrashPage(page));
         menu.IsOpen = true;
     }
 }

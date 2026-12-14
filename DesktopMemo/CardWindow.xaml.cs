@@ -7,7 +7,7 @@ using Forms = System.Windows.Forms;
 
 namespace DesktopMemo;
 
-internal enum CardAction { OpenPage, Library, Unlink, NewNote, NewList, Hide, Delete, RestoreDeleted, Merge, Split, Detach, AppendNote, AppendList }
+internal enum CardAction { OpenPage, PopOut, Library, Unlink, NewNote, NewList, Hide, Delete, RestoreDeleted, Merge, Split, Detach, AppendNote, AppendList }
 
 public partial class CardWindow : Window
 {
@@ -161,6 +161,19 @@ public partial class CardWindow : Window
     private void PointerDown(object sender, MouseButtonEventArgs e)
     {
         if (moving) return;
+        var position = e.GetPosition(this);
+        if (e.ClickCount == 2 && !IsPeek(position) && EdgeAt(position) == default &&
+            ParentOf<ButtonBase>(e.OriginalSource) == null && ParentOf<ScrollBar>(e.OriginalSource) == null)
+        {
+            var field = ParentOf<TextBox>(e.OriginalSource);
+            if (field == null || field == Editor.Heading || (field == Editor.NoteText &&
+                (field.Text.Length == 0 || field.GetCharacterIndexFromPoint(e.GetPosition(field), false) < 0)))
+            {
+                e.Handled = true;
+                Requested?.Invoke(Card, CardAction.PopOut);
+                return;
+            }
+        }
         if (TryBeginSwipe(e)) { e.Handled = true; return; }
         var hit = EdgeAt(e.GetPosition(this));
         if (hit != default)
@@ -256,7 +269,9 @@ public partial class CardWindow : Window
         if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
         switch (e.Key)
         {
-            case Key.O: Requested?.Invoke(Card, CardAction.OpenPage); break;
+            case Key.O:
+                Requested?.Invoke(Card, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? CardAction.PopOut : CardAction.OpenPage);
+                break;
             case Key.H: Requested?.Invoke(Card, CardAction.Library); break;
             case Key.Tab when Host.HasStack:
                 Slide(new Vector(0, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 1 : -1));
@@ -303,6 +318,7 @@ public partial class CardWindow : Window
             menu.Items.Add(new Separator());
         }
         Add("在笔记本中打开", "\uE8A7", () => Requested?.Invoke(Card, CardAction.OpenPage));
+        Add("在独立窗口打开", "\uE8A7", () => Requested?.Invoke(Card, CardAction.PopOut));
         Add("笔记本首页", "\uE80F", () => Requested?.Invoke(Card, CardAction.Library));
         menu.Items.Add(new Separator());
         if (Host.HasStack)

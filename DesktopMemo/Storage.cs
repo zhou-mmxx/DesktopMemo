@@ -36,7 +36,8 @@ internal sealed partial class Memo
     public bool OnDesktop { get; set; } = true;
     public bool Favorite { get; set; }
     public string Book { get; set; } = "";
-    public string BookName => Book.Length == 0 ? "默认笔记本" : Book;
+    internal const string Unfiled = "未分类";
+    public string BookName => Book.Length == 0 ? Unfiled : Book;
     public string PageTitle => !string.IsNullOrWhiteSpace(Title) ? Title.Trim()
         : IsList ? "全部待办" : "无标题笔记";
     public string Monitor { get; set; } = "";
@@ -153,6 +154,24 @@ internal sealed class MemoStore : IDisposable
                     """;
                 command.ExecuteNonQuery();
                 tx.Commit();
+                command.Transaction = null;
+            }
+            if (version <= 3)
+            {
+                using var tx = db.BeginTransaction();
+                command.Transaction = tx;
+                // The old empty key also occurs on archived pages. Convert all of
+                // them once, then manage this book just like any user-created one.
+                command.CommandText = """
+                    INSERT OR IGNORE INTO notebooks(rowid,name) VALUES(0,'默认笔记本');
+                    UPDATE cards SET notebook='默认笔记本' WHERE notebook='';
+                    CREATE TABLE IF NOT EXISTS app_state (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+                    INSERT OR IGNORE INTO app_state(name,value)
+                        SELECT 'initialized','1' WHERE EXISTS (SELECT 1 FROM cards);
+                    PRAGMA user_version=4;
+                    """;
+                command.ExecuteNonQuery();
+                tx.Commit();
             }
         }
         catch { db.Dispose(); throw; }
@@ -221,10 +240,50 @@ internal sealed class MemoStore : IDisposable
         return names;
     }
 
+    internal bool Initialized
+    {
+        get
+        {
+            using var command = db.CreateCommand();
+            command.CommandText = "SELECT 1 FROM app_state WHERE name='initialized'";
+            return command.ExecuteScalar() != null;
+        }
+    }
+
+    internal void Purge(IReadOnlyCollection<Memo> pages)
+    {
+        using var tx = db.BeginTransaction();
+        using var remove = db.CreateCommand();
+        using var links = db.CreateCommand();
+        remove.Transaction = links.Transaction = tx;
+        // Only remove a row if it is still the exact trash entry confirmed by
+        // the user. Deleting cards cascades to their ordered checklist rows.
+        remove.CommandText = "DELETE FROM cards WHERE id=$id AND deleted IS NOT NULL AND deleted=$deleted";
+        var id = remove.Parameters.Add("$id", SqliteType.Text);
+        var deleted = remove.Parameters.Add("$deleted", SqliteType.Integer);
+        links.CommandText = "DELETE FROM stack_members WHERE owner=$id OR page=$id";
+        var linkId = links.Parameters.Add("$id", SqliteType.Text);
+        foreach (var page in pages)
+        {
+            id.Value = linkId.Value = page.Id;
+            deleted.Value = (object?)page.Deleted?.ToUnixTimeMilliseconds() ?? DBNull.Value;
+            if (remove.ExecuteNonQuery() != 1)
+                throw new InvalidOperationException("回收站内容已变化，请重新确认。");
+            links.ExecuteNonQuery();
+        }
+        tx.Commit();
+    }
+
     // A book rename and all affected pages must be durable together.
     internal void Save(IEnumerable<Memo> cards, IReadOnlyList<string>? books = null)
     {
         using var tx = db.BeginTransaction();
+        using (var state = db.CreateCommand())
+        {
+            state.Transaction = tx;
+            state.CommandText = "INSERT OR IGNORE INTO app_state(name,value) VALUES ('initialized','1')";
+            state.ExecuteNonQuery();
+        }
         if (books != null)
         {
             using var book = db.CreateCommand();

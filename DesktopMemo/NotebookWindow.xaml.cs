@@ -16,6 +16,8 @@ public partial class NotebookWindow : Window
     private int type, sort;
     private string? renameFrom;
     private bool deletingBook, moveAfterCreate;
+    private Dictionary<Memo,DateTimeOffset?>? pendingPurge;
+    private bool emptyingTrash;
     internal Memo? Current => Document.Page;
     internal NotebookWindow(App app)
     {
@@ -23,11 +25,12 @@ public partial class NotebookWindow : Window
         InitializeComponent();
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
-        Document.Attach(app, this);
+        Document.Attach(app);
+        clickTimer.Tick += CompleteSingleClick;
         refresh.Tick += (_, _) => RefreshLibrary();
         clock.Tick += (_, _) => { if (Current == null) RefreshLibrary(); };
         clock.Start();
-        Closed += (_, _) => { refresh.Stop(); clock.Stop(); Document.ClearPage(); };
+        Closed += (_, _) => { CancelPendingOpen(); refresh.Stop(); clock.Stop(); Document.ClearPage(); };
         SaveStatus(app.CurrentSaveStatus);
     }
 
@@ -35,7 +38,7 @@ public partial class NotebookWindow : Window
     {
         Shelf.Desktop => "桌面卡片",
         Shelf.Favorites => "我的收藏",
-        Shelf.Book => notebook.Length == 0 ? "默认笔记本" : notebook,
+        Shelf.Book => notebook.Length == 0 ? Memo.Unfiled : notebook,
         Shelf.Trash => "回收站",
         _ => "首页"
     };
@@ -45,6 +48,7 @@ public partial class NotebookWindow : Window
     internal void Navigate(Shelf target, string notebook = "")
     {
         if (Dialog.Visibility == Visibility.Visible) return;
+        CancelPendingOpen();
         navigating = true;
         Document.ClearPage();
         app.Flush();
@@ -70,8 +74,9 @@ public partial class NotebookWindow : Window
 
     internal void OpenPage(Memo page)
     {
+        CancelPendingOpen();
+        if (Dialog.Visibility == Visibility.Visible || !app.Pages.Contains(page)) return;
         if (page.Deleted != null) { app.RestorePage(page); RefreshLibrary(); return; }
-        if (Dialog.Visibility == Visibility.Visible) return;
         if (page != Current) app.Flush();
         Back.Visibility = Visibility.Visible;
         SetCrumb();
@@ -162,9 +167,10 @@ public partial class NotebookWindow : Window
         ViewTitle.ToolTip = ViewTitle.Text;
         DateLine.Text = searching ? (trash ? "搜索回收站" : "在全部笔记中搜索") :
             DateTime.Now.ToString("yyyy年M月d日   dddd", CultureInfo.GetCultureInfo("zh-CN"));
-        BookMenu.Visibility = shelf == Shelf.Book && book != "" && !searching ? Visibility.Visible : Visibility.Collapsed;
+        BookMenu.Visibility = shelf == Shelf.Book && !searching ? Visibility.Visible : Visibility.Collapsed;
         CreateTools.Visibility = trash ? Visibility.Collapsed : Visibility.Visible;
-        TrashHint.Visibility = trash ? Visibility.Visible : Visibility.Collapsed;
+        TrashTools.Visibility = trash ? Visibility.Visible : Visibility.Collapsed;
+        EmptyTrash.IsEnabled = trash && app.Pages.Any(p => p.Deleted != null);
         var filters = new[] { AllTypes, NoteType, ListType };
         for (int i = 0; i < filters.Length; i++)
         {
@@ -209,6 +215,7 @@ public partial class NotebookWindow : Window
     private void SearchChanged(object sender, TextChangedEventArgs e)
     {
         if (ClearSearch == null) return;
+        CancelPendingOpen();
         ClearSearch.Visibility = Search.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         SearchKeys.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (navigating) return;
@@ -267,26 +274,78 @@ public partial class NotebookWindow : Window
     {
         var menu = MenuFor(target);
         MenuAction(menu, "重命名笔记本", "\uE8AC", () => ShowBookDialog(name, false, false));
-        MenuAction(menu, "移除笔记本", "\uE74D", () => ShowBookDialog(name, true, false));
+        if (name != "") MenuAction(menu, "移除笔记本", "\uE74D", () => ShowBookDialog(name, true, false));
         menu.IsOpen = true;
     }
     private void ShowBookDialog(string? name, bool delete, bool move)
     {
+        CancelPendingOpen();
+        pendingPurge = null;
         renameFrom = name;
         deletingBook = delete;
         moveAfterCreate = move;
         DialogTitle.Text = delete ? "移除笔记本" : name == null ? "新建笔记本" : "重命名笔记本";
-        DialogText.Text = delete ? $"「{name}」中的笔记会移到默认笔记本，桌面卡片也会保留。" : "";
-        BookInput.Text = name ?? "";
-        ConfirmBook.Content = delete ? "移除" : name == null ? "创建" : "保存";
+        var destination = NameOf(Shelf.Book, app.DestinationAfterRemoval(name ?? ""));
+        DialogText.Text = delete ? $"「{name}」中的笔记会移到「{destination}」，桌面卡片也会保留。" : "";
+        DialogText.Foreground = BrushFor("#777674");
+        BookInput.Text = name == null ? "" : NameOf(Shelf.Book, name);
+        ConfirmAction.Content = delete ? "移除" : name == null ? "创建" : "保存";
+        ConfirmAction.ClearValue(BackgroundProperty);
+        ConfirmAction.ClearValue(ForegroundProperty);
         NameBorder.Visibility = delete ? Visibility.Collapsed : Visibility.Visible;
         Dialog.Visibility = Visibility.Visible;
         if (!delete) { BookInput.Focus(); BookInput.SelectAll(); }
-        else ConfirmBook.Focus();
+        else CancelAction.Focus();
     }
-    private void CancelDialog(object sender, RoutedEventArgs e) => Dialog.Visibility = Visibility.Collapsed;
-    private void SubmitBook(object sender, RoutedEventArgs e)
+
+    private void EmptyTrashClick(object sender, RoutedEventArgs e) => ConfirmPurge(null);
+
+    private void ConfirmPurge(Memo? page)
     {
+        CancelPendingOpen();
+        var targets = app.Pages.Where(p => p.Deleted != null && (page == null || page == p)).ToArray();
+        if (targets.Length == 0) return;
+        pendingPurge = targets.ToDictionary(p => p, p => p.Deleted);
+        emptyingTrash = page == null;
+        DialogTitle.Text = emptyingTrash ? "清空回收站？" : "永久删除这篇笔记？";
+        DialogText.Text = page == null
+            ? $"将永久删除回收站中的全部 {targets.Length} 篇笔记，包括搜索或筛选后未显示的内容。此操作无法撤销。"
+            : $"「{page.PageTitle}」及其内容将被永久删除，此操作无法撤销。";
+        DialogText.Foreground = BrushFor("#564E4A");
+        NameBorder.Visibility = Visibility.Collapsed;
+        ConfirmAction.Background = BrushFor("#B8352B");
+        ConfirmAction.Foreground = Brushes.White;
+        ConfirmAction.Content = emptyingTrash ? "确认清空" : "永久删除";
+        Dialog.Visibility = Visibility.Visible;
+        CancelAction.Focus();
+    }
+
+    private void CancelDialog(object sender, RoutedEventArgs e)
+    {
+        pendingPurge = null;
+        Dialog.Visibility = Visibility.Collapsed;
+    }
+
+    private void SubmitDialog(object sender, RoutedEventArgs e)
+    {
+        if (pendingPurge != null)
+        {
+            // Do not broaden the user's confirmation if the trash changes from another window.
+            if (pendingPurge.Any(kv => kv.Key.Deleted != kv.Value) ||
+                (emptyingTrash && pendingPurge.Count != app.Pages.Count(p => p.Deleted != null)))
+            {
+                DialogText.Text = "回收站内容已变化。请取消，再重新选择要删除的笔记。";
+                return;
+            }
+            if (!app.PurgeTrash(pendingPurge.Keys, out string error))
+            {
+                DialogText.Text = error;
+                return;
+            }
+            CancelDialog(sender,e);
+            RefreshLibrary();
+            return;
+        }
         string? name = deletingBook ? null : BookInput.Text.Trim();
         if (!app.ChangeBook(renameFrom, name))
         {
@@ -301,13 +360,13 @@ public partial class NotebookWindow : Window
             app.EditPage(Current, true, false);
             RefreshLibrary();
         }
-        else if (name == null) Navigate(Shelf.Book);
+        else if (name == null) Navigate(Shelf.Home);
         else Navigate(Shelf.Book, name);
     }
 
     internal void Create(bool isList)
     {
-        var parent = Current?.Book ?? (shelf == Shelf.Book ? book : "");
+        var parent = Current?.Book ?? (shelf == Shelf.Book ? book : app.DefaultBook);
         if (shelf == Shelf.Trash) Home();
         var page = app.CreatePage(isList, parent);
         OpenPage(page);
@@ -326,7 +385,7 @@ public partial class NotebookWindow : Window
     {
         if (Dialog.IsVisible)
         {
-            if (e.Key == Key.Enter) { SubmitBook(this, e); e.Handled = true; }
+            if (e.Key == Key.Enter && BookInput.IsKeyboardFocused) { SubmitDialog(this, e); e.Handled = true; }
             if (e.Key == Key.Escape) { CancelDialog(this, e); e.Handled = true; }
             return;
         }
@@ -347,6 +406,8 @@ public partial class NotebookWindow : Window
                 if (SideWidth.Width.Value == 0) ToggleSidebar(this, e);
                 Search.Focus(); Search.SelectAll(); break;
             case Key.S: app.Flush(); break;
+            case Key.O when Current != null && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift):
+                app.OpenSeparate(Current); break;
             case Key.H: Home(); break;
             default: return;
         }
@@ -368,5 +429,9 @@ public partial class NotebookWindow : Window
     private void Minimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void Maximize(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     private void CloseLibrary(object sender, RoutedEventArgs e) => Close();
-    private void DeactivatedWindow(object? sender, EventArgs e) => app.Flush();
+    private void DeactivatedWindow(object? sender, EventArgs e)
+    {
+        CancelPendingOpen();
+        app.Flush();
+    }
 }

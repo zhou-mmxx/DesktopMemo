@@ -38,7 +38,7 @@ public partial class App : Application
         wake = new EventWaitHandle(false, EventResetMode.AutoReset, instanceName, out bool first);
         if (!first)
         {
-                if (!auto) wake.Set();
+            if (!auto) wake.Set();
             Shutdown();
             return;
         }
@@ -58,7 +58,7 @@ public partial class App : Application
                 if (!Dispatcher.HasShutdownStarted) Dispatcher.BeginInvoke(() => OpenNotebook());
             }, null, Timeout.Infinite, false);
 
-            if (cards.Count == 0)
+            if (cards.Count == 0 && !store.Initialized)
             {
                 var note = MakeCard(false);
                 var tasks = MakeCard(true);
@@ -129,7 +129,7 @@ public partial class App : Application
 
     private Memo MakeCard(bool list)
     {
-        var card = new Memo { IsList = list };
+        var card = new Memo { IsList = list, Book = DefaultBook };
         Desktop.ChooseSpot(card, Hosts());
         cards.Add(card);
         return card;
@@ -162,6 +162,7 @@ public partial class App : Application
     internal void HandleRequest(Memo card, CardAction action)
     {
         if (action == CardAction.OpenPage) { OpenNotebook(card); return; }
+        if (action == CardAction.PopOut) { OpenSeparate(card); return; }
         if (action == CardAction.Library) { OpenNotebook(); return; }
         if (action == CardAction.Unlink) { SetDesktop(card, false); return; }
         card = card.Owner;
@@ -256,6 +257,8 @@ public partial class App : Application
 
     private void RemovePage(Memo removed, Removal operation)
     {
+        if (removed.Deleted != null || !cards.Contains(removed)) return;
+        if (operation == Removal.Trash && editors.TryGetValue(removed, out var editing)) editing.Close();
         var host = removed.Owner;
         if (operation == Removal.Detach && !host.HasStack) return;
         var previous = host.Front;
@@ -294,6 +297,7 @@ public partial class App : Application
 
     internal void Reveal(Memo card)
     {
+        if (!cards.Contains(card)) return;
         if (!card.OnDesktop)
         {
             card.Deleted = null;
@@ -325,8 +329,14 @@ public partial class App : Application
 
     private void MarkChanged(Memo card, bool immediate)
     {
+        if (!cards.Contains(card)) return;
         dirty.Add(card);
         notebook?.PageChanged(card);
+        if (editors.Count != 0)
+        {
+            foreach (var (page, window) in editors)
+                if (page == card || page.Owner == card.Owner || immediate) window.Sync();
+        }
         saveTimer.Stop();
         if (immediate) Flush();
         else saveTimer.Start();
@@ -343,7 +353,7 @@ public partial class App : Application
             dirty.Clear();
             if (hasSaveError) Hint("已恢复保存", "修改已写入本机。");
             hasSaveError = false;
-            notebook?.SaveStatus("已保存");
+            NotifySaveStatus("已保存");
             saveTimer.Interval = TimeSpan.FromMilliseconds(400);
             return true;
         }
@@ -351,7 +361,7 @@ public partial class App : Application
         {
             if (!hasSaveError) Hint("尚未保存，请勿退出", "请检查磁盘空间和数据目录。程序将自动重试，也可按 Ctrl+S。", true);
             hasSaveError = true;
-            notebook?.SaveStatus("保存失败，正在重试");
+            NotifySaveStatus("保存失败，正在重试");
             saveTimer.Interval = TimeSpan.FromSeconds(6);
             saveTimer.Start();
             return false;
@@ -441,6 +451,7 @@ public partial class App : Application
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         quitting = true;
         notebook?.Close();
+        foreach (var editor in editors.Values.ToArray()) editor.Close();
         foreach (var window in windows.Values.ToArray()) window.Dismiss();
         Shutdown();
     }
