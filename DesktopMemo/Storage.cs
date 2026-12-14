@@ -240,6 +240,18 @@ internal sealed class MemoStore : IDisposable
         return names;
     }
 
+    internal Appearance LoadAppearance()
+    {
+        using var query = db.CreateCommand();
+        query.CommandText = "SELECT value FROM app_state WHERE name='appearance'";
+        return query.ExecuteScalar() switch
+        {
+            "Light" => Appearance.Light,
+            "Dark" => Appearance.Dark,
+            _ => Appearance.System
+        };
+    }
+
     internal bool Initialized
     {
         get
@@ -275,7 +287,7 @@ internal sealed class MemoStore : IDisposable
     }
 
     // A book rename and all affected pages must be durable together.
-    internal void Save(IEnumerable<Memo> cards, IReadOnlyList<string>? books = null)
+    internal void Save(IEnumerable<Memo> cards, IReadOnlyList<string>? books = null, Appearance? appearance = null)
     {
         using var tx = db.BeginTransaction();
         using (var state = db.CreateCommand())
@@ -283,6 +295,12 @@ internal sealed class MemoStore : IDisposable
             state.Transaction = tx;
             state.CommandText = "INSERT OR IGNORE INTO app_state(name,value) VALUES ('initialized','1')";
             state.ExecuteNonQuery();
+            if (appearance.HasValue)
+            {
+                state.CommandText = "INSERT INTO app_state(name,value) VALUES('appearance',$mode) ON CONFLICT(name) DO UPDATE SET value=$mode";
+                state.Parameters.AddWithValue("$mode", appearance.Value.ToString());
+                state.ExecuteNonQuery();
+            }
         }
         if (books != null)
         {

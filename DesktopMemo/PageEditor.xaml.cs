@@ -34,8 +34,9 @@ public partial class PageEditor : UserControl
         Page = page;
         preview = false;
         PageName.Tag = page.IsList ? "全部待办" : "无标题笔记";
-        KindChip.Background = NotebookWindow.BrushFor(page.IsList ? "#DEF3E8" : "#FFF0C0");
-        KindIcon.Foreground = KindText.Foreground = NotebookWindow.BrushFor(page.IsList ? "#276D52" : "#835F0B");
+        KindChip.SetResourceReference(Border.BackgroundProperty, page.IsList ? "ListTint" : "NoteTint");
+        KindIcon.SetResourceReference(TextBlock.ForegroundProperty, page.IsList ? "ListIcon" : "NoteIcon");
+        KindText.SetResourceReference(TextBlock.ForegroundProperty, page.IsList ? "ListIcon" : "NoteIcon");
         KindIcon.Text = page.IsList ? "\uE73A" : "\uE8A5";
         KindText.Text = page.IsList ? "待办清单" : "笔记";
         TaskArea.Visibility = page.IsList ? Visibility.Visible : Visibility.Collapsed;
@@ -67,11 +68,12 @@ public partial class PageEditor : UserControl
             if (NewItem.Text != page.Draft) NewItem.Text = page.Draft;
             BookLabel.Text = page.BookName;
             Star.Content = page.Favorite ? "\uE735" : "\uE734";
-            Star.Foreground = NotebookWindow.BrushFor(page.Favorite ? "#D99C19" : "#747673");
+            Star.SetResourceReference(ForegroundProperty, page.Favorite ? "Favorite" : "MutedText");
             Star.ToolTip = page.Favorite ? "取消收藏" : "收藏笔记";
             DesktopLabel.Text = page.OnDesktop ? "从桌面移除" : "放到桌面";
             DesktopButton.ToolTip = page.OnDesktop ? "只移除桌面卡片，保留笔记" : "在桌面显示这篇笔记";
-            DesktopButton.Background = NotebookWindow.BrushFor(page.OnDesktop ? "#F1F1ED" : "#FFDA70");
+            DesktopButton.SetResourceReference(BackgroundProperty, page.OnDesktop ? "ActiveFill" : "Honey");
+            DesktopButton.SetResourceReference(ForegroundProperty, page.OnDesktop ? "TextMain" : "OnHoney");
             Progress.Text = page.OnDesktop ? page.Owner.Hidden ? "桌面卡片已隐藏" :
                 page.Owner.HasStack ? $"桌面叠放 · 第 {page.Owner.IndexOf(page) + 1} 张，共 {page.Owner.Count} 张" :
                 "已放到桌面" : "";
@@ -277,24 +279,33 @@ public partial class PageEditor : UserControl
     {
         Blocks.Children.Clear();
         if (Page == null) return;
-        if (Page.Body.Length == 0) { Blocks.Children.Add(new TextBlock { Text = "还没有正文", Foreground = Brushes.Gray }); return; }
+        if (Page.Body.Length == 0)
+        {
+            var empty = new TextBlock { Text = "还没有正文" };
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "SoftText");
+            Blocks.Children.Add(empty);
+            return;
+        }
         var lines = Page.Body.ReplaceLineEndings("\n").Split('\n');
         for (int i = 0; i < lines.Length; i++)
         {
             string source = lines[i];
             if (source == "---")
             {
-                Blocks.Children.Add(new Border { Background = NotebookWindow.BrushFor("#E0DFDB"), Height = 1, Margin = new Thickness(0,15,0,15) });
+                var divider = new Border { Height = 1, Margin = new Thickness(0,15,0,15) };
+                divider.SetResourceReference(Border.BackgroundProperty, "Divider");
+                Blocks.Children.Add(divider);
                 continue;
             }
             string prefix = PrefixPattern.Match(source).Value;
             var block = new TextBlock
             {
-                TextWrapping = TextWrapping.Wrap, Foreground = NotebookWindow.BrushFor("#373934"),
+                TextWrapping = TextWrapping.Wrap,
                 FontSize = prefix == "# " ? 26 : prefix == "## " ? 21 : 16, LineHeight = prefix.StartsWith('#') ? 37 : 27,
                 FontWeight = prefix.StartsWith('#') ? FontWeights.Bold : FontWeights.Normal,
                 Margin = new Thickness(0, prefix.StartsWith('#') ? 9 : 1, 0, 3)
             };
+            block.SetResourceReference(TextBlock.ForegroundProperty, "BodyText");
             if (prefix == "- ") block.Inlines.Add(new Run("•   "));
             foreach (var part in Regex.Split(source[prefix.Length..], @"(\*\*[^*]+\*\*|\*[^*]+\*)"))
             {
@@ -304,8 +315,10 @@ public partial class PageEditor : UserControl
             }
             if (prefix == "> ")
             {
-                Blocks.Children.Add(new Border { BorderBrush = NotebookWindow.BrushFor("#DEB143"), BorderThickness = new Thickness(3,0,0,0),
-                    Padding = new Thickness(13,3,0,3), Margin = new Thickness(0,5,0,5), Child = block });
+                var quote = new Border { BorderThickness = new Thickness(3,0,0,0),
+                    Padding = new Thickness(13,3,0,3), Margin = new Thickness(0,5,0,5), Child = block };
+                quote.SetResourceReference(Border.BorderBrushProperty, "Quote");
+                Blocks.Children.Add(quote);
             }
             else if (prefix.StartsWith("- ["))
             {

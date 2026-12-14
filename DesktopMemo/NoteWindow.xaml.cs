@@ -12,6 +12,7 @@ public partial class NoteWindow : Window
         this.app = app;
         Page = page;
         InitializeComponent();
+        SourceInitialized += (_, _) => app.UpdateTitleBar(this);
         var area = SystemParameters.WorkArea;
         Width = Math.Min(Width, area.Width);
         Height = Math.Min(Height, area.Height);
@@ -42,7 +43,8 @@ public partial class NoteWindow : Window
     internal void SaveStatus(string text)
     {
         SaveLabel.Text = text;
-        SaveDot.Fill = NotebookWindow.BrushFor(text.Contains("失败") ? "#C55848" : text.Contains("正在") ? "#C99B29" : "#66A587");
+        SaveDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,
+            text.Contains("失败") ? "StatusFail" : text.Contains("正在") ? "StatusSaving" : "StatusSaved");
     }
 
     private void BackToLibrary(object sender, RoutedEventArgs e) => app.OpenNotebook(Page);
@@ -50,6 +52,7 @@ public partial class NoteWindow : Window
 
     private void Shortcut(object sender, KeyEventArgs e)
     {
+        if (App.HandleAppearanceKey(e)) return;
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         switch (e.Key)
         {

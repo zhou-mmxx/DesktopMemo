@@ -4,7 +4,7 @@
     xmlns:local="clr-namespace:DesktopMemo"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
     Title="我的笔记本 · 桌面备忘录" Width="1110" Height="742" MinWidth="850" MinHeight="540"
-    Background="White" Foreground="#292A29" WindowStartupLocation="CenterScreen"
+    Background="{DynamicResource WindowSurface}" Foreground="{DynamicResource TextMain}" WindowStartupLocation="CenterScreen"
     FontFamily="{StaticResource MemoFont}" FontSize="14" UseLayoutRounding="True"
     TextOptions.TextFormattingMode="Display" PreviewKeyDown="Shortcut" StateChanged="ChromeChanged"
     Deactivated="DeactivatedWindow">
@@ -18,17 +18,17 @@
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Window.Resources>
-  <Grid x:Name="Shell" Background="White">
+  <Grid x:Name="Shell" Background="{DynamicResource WindowSurface}">
     <Grid.ColumnDefinitions>
       <ColumnDefinition x:Name="SideWidth" Width="222"/><ColumnDefinition/>
     </Grid.ColumnDefinitions>
-    <Border x:Name="Sidebar" Background="#F7F7F5" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+    <Border x:Name="Sidebar" Background="{DynamicResource SidebarSurface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <Grid Margin="12,0">
         <Grid.RowDefinitions>
           <RowDefinition Height="61"/><RowDefinition Height="51"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="59"/>
         </Grid.RowDefinitions>
         <StackPanel Orientation="Horizontal" Margin="8,6,0,0" VerticalAlignment="Center">
-          <Border Background="#FFDA70" CornerRadius="8" Width="30" Height="30">
+          <Border Background="{DynamicResource Honey}" CornerRadius="8" Width="30" Height="30">
             <Grid>
               <Rectangle Margin="7,6,7,6" RadiusX="2" RadiusY="2" Stroke="#61481A" StrokeThickness="1.5" Fill="#FFF8DA"/>
               <Path Data="M11,6 V24 M14,11 H20 M14,15 H19" StrokeThickness="1.3" Stroke="#61481A"/>
@@ -36,11 +36,11 @@
           </Border>
           <TextBlock Text="我的笔记本" FontSize="16" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
-        <Border Grid.Row="1" Background="White" BorderBrush="#E1E1DD" BorderThickness="1" Height="35" CornerRadius="8"
+        <Border Grid.Row="1" Background="{DynamicResource SidebarField}" BorderBrush="{DynamicResource FieldOutline}" BorderThickness="1" Height="35" CornerRadius="8"
                 VerticalAlignment="Top" Margin="2,2,2,0">
           <DockPanel Margin="10,0,7,0">
-            <TextBlock Text="&#xE721;" Foreground="#787975" FontFamily="{StaticResource Icons}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-            <TextBlock x:Name="SearchKeys" DockPanel.Dock="Right" Text="Ctrl K" FontFamily="Segoe UI" FontSize="11" Foreground="#898B87" VerticalAlignment="Center"/>
+            <TextBlock Text="&#xE721;" Foreground="{DynamicResource SoftText}" FontFamily="{StaticResource Icons}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="SearchKeys" DockPanel.Dock="Right" Text="Ctrl K" FontFamily="Segoe UI" FontSize="11" Foreground="{DynamicResource MutedText}" VerticalAlignment="Center"/>
             <Button DockPanel.Dock="Right" x:Name="ClearSearch" Visibility="Collapsed" Style="{StaticResource SmallIcon}" Content="&#xE711;"
                     FontSize="11" Width="20" Height="24" Click="ClearQuery" ToolTip="清空搜索"/>
             <TextBox x:Name="Search" Tag="搜索笔记" FontSize="13" TextChanged="SearchChanged" VerticalContentAlignment="Center"
@@ -49,7 +49,7 @@
         </Border>
         <StackPanel Grid.Row="2" Margin="0,0,1,0">
             <StackPanel x:Name="Navigation"/>
-            <Border Height="1" Background="{StaticResource Line}" Margin="10,16,10,12"/>
+            <Border Height="1" Background="{DynamicResource Line}" Margin="10,16,10,12"/>
         </StackPanel>
         <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="0,0,1,8">
@@ -63,7 +63,7 @@
             <StackPanel x:Name="Recent"/>
           </StackPanel>
         </ScrollViewer>
-        <Border Grid.Row="4" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}">
+        <Border Grid.Row="4" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
           <StackPanel x:Name="BottomNav" VerticalAlignment="Center"/>
         </Border>
       </Grid>
@@ -73,6 +73,40 @@
       <DockPanel Margin="16,0,4,0">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                     shell:WindowChrome.IsHitTestVisibleInChrome="True">
+          <ToggleButton x:Name="NightSwitch" Height="31" Cursor="Hand" Click="NightClicked"
+                        AutomationProperties.Name="夜间模式" Focusable="False">
+            <ToggleButton.Template>
+              <ControlTemplate TargetType="ToggleButton">
+                <Border x:Name="SwitchPanel" CornerRadius="7" Padding="8,0" Background="Transparent">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Data="M10,1 A7.5,7.5 0 1 0 16,12 A7.5,7.5 0 0 1 10,1 Z"
+                          Stroke="{DynamicResource ControlText}" StrokeThickness="1.35" StrokeLineJoin="Round"
+                          VerticalAlignment="Center" x:Name="Moon"/>
+                    <TextBlock Text="夜间模式" FontSize="13" Foreground="{DynamicResource TextSecond}"
+                               Margin="7,0,9,0" VerticalAlignment="Center"/>
+                    <Border x:Name="Track" Width="30" Height="17" Background="{DynamicResource ToggleOff}"
+                            CornerRadius="9" Padding="2">
+                      <Ellipse x:Name="Thumb" HorizontalAlignment="Left" Width="13" Height="13" Fill="{DynamicResource ToggleDot}"/>
+                    </Border>
+                  </StackPanel>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="Track" Property="Background" Value="{DynamicResource Honey}"/>
+                    <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                    <Setter TargetName="Moon" Property="Fill" Value="{DynamicResource Honey}"/>
+                    <Setter TargetName="Moon" Property="Stroke" Value="{DynamicResource Honey}"/>
+                  </Trigger>
+                  <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="SwitchPanel" Property="Background" Value="{DynamicResource HoverWash}"/>
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </ToggleButton.Template>
+          </ToggleButton>
+          <Button x:Name="AppearancePicker" Style="{StaticResource SmallIcon}" Width="23" FontSize="11" Content="&#xE70D;"
+                  AutomationProperties.Name="外观选项" Click="ChooseAppearance"/>
+          <Border Background="{DynamicResource Line}" Width="1" Height="16" Margin="10,0,5,0"/>
           <Button Style="{StaticResource WindowTool}" Content="&#xE921;" Click="Minimize" AutomationProperties.Name="最小化"/>
           <Button Style="{StaticResource WindowTool}" x:Name="MaxButton" Content="&#xE922;" Click="Maximize" AutomationProperties.Name="最大化或还原"/>
           <Button Style="{StaticResource WindowTool}" Content="&#xE8BB;" Click="CloseLibrary" AutomationProperties.Name="关闭笔记本" ToolTip="关闭笔记本，桌面卡片继续运行"/>
@@ -81,25 +115,20 @@
                 shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="切换侧栏"/>
         <Button DockPanel.Dock="Left" x:Name="Back" Style="{StaticResource SmallIcon}" Content="&#xE72B;" Click="NavigateBack"
                 Margin="3,0,0,0" shell:WindowChrome.IsHitTestVisibleInChrome="True" Visibility="Collapsed" ToolTip="返回"/>
-        <Button DockPanel.Dock="Left" x:Name="Crumb" FontSize="13" Click="NavigateBack" Foreground="#696B68" MaxWidth="190"
+        <Button DockPanel.Dock="Left" x:Name="Crumb" FontSize="13" Click="NavigateBack" Foreground="{DynamicResource ControlText}" MaxWidth="190"
                 shell:WindowChrome.IsHitTestVisibleInChrome="True" Margin="5,0,0,0" VerticalAlignment="Center"/>
-        <TextBlock x:Name="PageCrumb" TextTrimming="CharacterEllipsis" Foreground="#73746E" FontSize="13" VerticalAlignment="Center"/>
+        <TextBlock x:Name="PageCrumb" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SoftText}" FontSize="13" VerticalAlignment="Center"/>
       </DockPanel>
       <Grid Grid.Row="1" x:Name="LibraryView" Margin="34,9,34,0">
         <Grid.RowDefinitions>
           <RowDefinition Height="164"/><RowDefinition Height="71"/><RowDefinition/>
         </Grid.RowDefinitions>
-        <Border CornerRadius="17">
-          <Border.Background>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.4">
-              <GradientStop Offset="0" Color="#FFF9E9"/><GradientStop Offset="1" Color="#FFF0C4"/>
-            </LinearGradientBrush>
-          </Border.Background>
+        <Border CornerRadius="17" Background="{DynamicResource Banner}">
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="0.72*"/></Grid.ColumnDefinitions>
             <local:NotebookArt Grid.Column="1" HorizontalAlignment="Right" MaxWidth="338" Margin="0,1,14,0"/>
             <StackPanel VerticalAlignment="Center" Margin="29,0,0,0">
-              <TextBlock x:Name="DateLine" FontSize="13" Foreground="#886B33" Margin="1,0,0,6"/>
+              <TextBlock x:Name="DateLine" FontSize="13" Foreground="{DynamicResource BannerText}" Margin="1,0,0,6"/>
               <DockPanel LastChildFill="False">
                 <Button DockPanel.Dock="Right" x:Name="BookMenu" Visibility="Collapsed" Content="&#xE712;"
                         Style="{StaticResource SmallIcon}" Click="ManageBook" ToolTip="管理笔记本"/>
@@ -114,22 +143,22 @@
                 </Button>
               </StackPanel>
               <StackPanel x:Name="TrashTools" Orientation="Horizontal" Visibility="Collapsed" Margin="0,16,0,0">
-                <Button x:Name="EmptyTrash" Style="{StaticResource PlainAction}" Foreground="#A2342B" BorderBrush="#EAC7BA"
+                <Button x:Name="EmptyTrash" Style="{StaticResource PlainAction}" Foreground="{DynamicResource Danger}" BorderBrush="{DynamicResource DangerOutline}"
                         Click="EmptyTrashClick" ToolTip="永久删除回收站中的所有笔记" AutomationProperties.Name="清空回收站">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE74D;" VerticalAlignment="Center" Margin="0,0,7,0"/>
                     <TextBlock Text="清空回收站"/>
                   </StackPanel>
                 </Button>
-                <TextBlock Text="点击笔记可恢复" Foreground="#80693B" Margin="14,0,0,0" VerticalAlignment="Center" FontSize="13"/>
+                <TextBlock Text="点击笔记可恢复" Foreground="{DynamicResource BannerText}" Margin="14,0,0,0" VerticalAlignment="Center" FontSize="13"/>
               </StackPanel>
             </StackPanel>
           </Grid>
         </Border>
         <DockPanel Grid.Row="1" VerticalAlignment="Center">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-            <Button x:Name="Order" Foreground="#63645F" FontSize="13" Click="ChooseOrder" ToolTip="排序方式"/>
-            <Border Width="1" Height="15" Margin="4,0,7,0" Background="{StaticResource Line}"/>
+            <Button x:Name="Order" Foreground="{DynamicResource ControlText}" FontSize="13" Click="ChooseOrder" ToolTip="排序方式"/>
+            <Border Width="1" Height="15" Margin="4,0,7,0" Background="{DynamicResource Line}"/>
             <Button x:Name="GridMode" Style="{StaticResource SmallIcon}" Content="&#xE80A;" ToolTip="卡片视图" Click="ChangeLayout" AutomationProperties.Name="卡片视图"/>
             <Button x:Name="ListMode" Style="{StaticResource SmallIcon}" Content="&#xE8FD;" ToolTip="列表视图" Click="ChangeLayout" AutomationProperties.Name="列表视图"/>
           </StackPanel>
@@ -144,29 +173,29 @@
           <UniformGrid x:Name="Tiles" Columns="2" VerticalAlignment="Top"/>
         </ScrollViewer>
         <StackPanel Grid.Row="2" x:Name="Empty" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
-          <TextBlock x:Name="EmptyGlyph" Text="&#xE8A5;" FontFamily="{StaticResource Icons}" FontSize="39" Foreground="#C5AD6D" HorizontalAlignment="Center"/>
+          <TextBlock x:Name="EmptyGlyph" Text="&#xE8A5;" FontFamily="{StaticResource Icons}" FontSize="39" Foreground="{DynamicResource BannerText}" HorizontalAlignment="Center"/>
           <TextBlock x:Name="EmptyTitle" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,17,0,7"/>
-          <TextBlock x:Name="EmptyDetail" Foreground="{StaticResource SoftText}" HorizontalAlignment="Center"/>
+          <TextBlock x:Name="EmptyDetail" Foreground="{DynamicResource SoftText}" HorizontalAlignment="Center"/>
         </StackPanel>
       </Grid>
       <local:PageEditor Grid.Row="1" x:Name="Document" Visibility="Collapsed"/>
       <DockPanel Grid.Row="2" Margin="33,0,33,0">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <Ellipse x:Name="SaveDot" Width="6" Height="6" Fill="#66A587" Margin="0,0,6,0"/>
-          <TextBlock x:Name="SaveLabel" FontSize="12" Foreground="{StaticResource SoftText}"/>
+          <Ellipse x:Name="SaveDot" Width="6" Height="6" Fill="{DynamicResource StatusSaved}" Margin="0,0,6,0"/>
+          <TextBlock x:Name="SaveLabel" FontSize="12" Foreground="{DynamicResource SoftText}"/>
         </StackPanel>
-        <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="{StaticResource SoftText}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="{DynamicResource SoftText}" FontSize="12" TextTrimming="CharacterEllipsis"/>
       </DockPanel>
     </Grid>
-    <Grid Grid.ColumnSpan="2" x:Name="Dialog" Visibility="Collapsed" Background="#432B2C2D" shell:WindowChrome.IsHitTestVisibleInChrome="True"
+    <Grid Grid.ColumnSpan="2" x:Name="Dialog" Visibility="Collapsed" Background="{DynamicResource Overlay}" shell:WindowChrome.IsHitTestVisibleInChrome="True"
           KeyboardNavigation.TabNavigation="Cycle">
-      <Border Background="White" CornerRadius="16" Width="392" Padding="25" VerticalAlignment="Center">
+      <Border Background="{DynamicResource PanelSurface}" CornerRadius="16" Width="392" Padding="25" VerticalAlignment="Center">
         <StackPanel>
           <TextBlock x:Name="DialogTitle" FontSize="19" FontWeight="SemiBold"/>
-          <Border x:Name="NameBorder" BorderThickness="1.5" BorderBrush="#E4BB50" CornerRadius="6" Margin="0,19,0,0" Padding="10,8">
+          <Border x:Name="NameBorder" BorderThickness="1.5" BorderBrush="{DynamicResource Quote}" CornerRadius="6" Margin="0,19,0,0" Padding="10,8">
             <TextBox x:Name="BookInput" MaxLength="48" Tag="笔记本名称" AutomationProperties.Name="笔记本名称"/>
           </Border>
-          <TextBlock x:Name="DialogText" TextWrapping="Wrap" Foreground="#777674" Margin="0,9,0,0" FontSize="13"/>
+          <TextBlock x:Name="DialogText" TextWrapping="Wrap" Foreground="{DynamicResource SoftText}" Margin="0,9,0,0" FontSize="13"/>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
             <Button x:Name="CancelAction" Content="取消" Margin="0,0,9,0" Padding="17,7" Click="CancelDialog"/>
             <Button x:Name="ConfirmAction" Style="{StaticResource AccentAction}" Click="SubmitDialog" Content="创建"/>

@@ -36,7 +36,7 @@ public partial class CardFace : UserControl
         ListView.Visibility = card.IsList ? Visibility.Visible : Visibility.Collapsed;
         Heading.Margin = new Thickness(0, 0, stacked ? 108 : 65, 0);
         ListTitleArea.Margin = new Thickness(14, 0, stacked ? 140 : 104, 0);
-        NotePin.Foreground = new SolidColorBrush(pinned ? Color.FromRgb(176, 104, 3) : Color.FromRgb(151, 146, 134));
+        NotePin.SetResourceReference(ForegroundProperty, pinned ? "PinOn" : "PinOff");
         NotePin.ToolTip = pinned ? "取消置顶" : "始终置顶";
         ListPin.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
     }

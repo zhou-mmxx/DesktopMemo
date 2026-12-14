@@ -23,6 +23,7 @@ public partial class NotebookWindow : Window
     {
         this.app = app;
         InitializeComponent();
+        ShowAppearance();
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Document.Attach(app);
@@ -44,6 +45,25 @@ public partial class NotebookWindow : Window
     };
 
     internal void Home() => Navigate(Shelf.Home);
+
+    internal void ShowAppearance()
+    {
+        NightSwitch.IsChecked = app.IsDark;
+        NightSwitch.ToolTip = app.ToggleLabel + "（Ctrl+Shift+L）";
+        AppearancePicker.ToolTip = "外观 · " + App.AppearanceLabel(app.Preference);
+    }
+
+    private void NightClicked(object sender, RoutedEventArgs e) =>
+        app.SetAppearance(NightSwitch.IsChecked == true ? Appearance.Dark : Appearance.Light);
+
+    private void ChooseAppearance(object sender, RoutedEventArgs e)
+    {
+        var menu = MenuFor(AppearancePicker);
+        foreach (var choice in Enum.GetValues<Appearance>())
+            MenuAction(menu, App.AppearanceLabel(choice), app.Preference == choice ? "\uE73E" : "",
+                () => app.SetAppearance(choice));
+        menu.IsOpen = true;
+    }
 
     internal void Navigate(Shelf target, string notebook = "")
     {
@@ -118,7 +138,8 @@ public partial class NotebookWindow : Window
     internal void SaveStatus(string text)
     {
         SaveLabel.Text = text;
-        SaveDot.Fill = BrushFor(text.Contains("失败") ? "#C55848" : text.Contains("正在") ? "#C99B29" : "#66A587");
+        SaveDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,
+            text.Contains("失败") ? "StatusFail" : text.Contains("正在") ? "StatusSaving" : "StatusSaved");
     }
 
     internal IEnumerable<Memo> Results()
@@ -174,8 +195,8 @@ public partial class NotebookWindow : Window
         var filters = new[] { AllTypes, NoteType, ListType };
         for (int i = 0; i < filters.Length; i++)
         {
-            filters[i].Background = i == type ? BrushFor("#F0F0ED") : Brushes.Transparent;
-            filters[i].Foreground = i == type ? BrushFor("#2B2D2A") : BrushFor("#72746E");
+            SetActive(filters[i], i == type);
+            filters[i].SetResourceReference(ForegroundProperty, i == type ? "TextMain" : "SoftText");
             filters[i].FontWeight = i == type ? FontWeights.SemiBold : FontWeights.Normal;
         }
         var orderBy = new StackPanel { Orientation = Orientation.Horizontal };
@@ -184,8 +205,8 @@ public partial class NotebookWindow : Window
         chevron.Margin = new Thickness(7,0,0,0);
         orderBy.Children.Add(chevron);
         Order.Content = orderBy;
-        GridMode.Background = !listMode ? BrushFor("#F0F0ED") : Brushes.Transparent;
-        ListMode.Background = listMode ? BrushFor("#F0F0ED") : Brushes.Transparent;
+        SetActive(GridMode, !listMode);
+        SetActive(ListMode, listMode);
         Empty.Visibility = results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyTitle.Text = searching ? "没有找到匹配的笔记" : type > 0 ? "没有这类笔记" : shelf switch
         {
@@ -202,6 +223,12 @@ public partial class NotebookWindow : Window
         Tiles.Children.Clear();
         foreach (var page in results) Tiles.Children.Add(BuildTile(page, listMode));
         LayoutTiles();
+    }
+
+    private static void SetActive(Button button, bool active)
+    {
+        if (active) button.SetResourceReference(BackgroundProperty, "ActiveFill");
+        else button.ClearValue(BackgroundProperty);
     }
 
     private void LayoutTiles()
@@ -287,7 +314,7 @@ public partial class NotebookWindow : Window
         DialogTitle.Text = delete ? "移除笔记本" : name == null ? "新建笔记本" : "重命名笔记本";
         var destination = NameOf(Shelf.Book, app.DestinationAfterRemoval(name ?? ""));
         DialogText.Text = delete ? $"「{name}」中的笔记会移到「{destination}」，桌面卡片也会保留。" : "";
-        DialogText.Foreground = BrushFor("#777674");
+        DialogText.SetResourceReference(TextBlock.ForegroundProperty, "SoftText");
         BookInput.Text = name == null ? "" : NameOf(Shelf.Book, name);
         ConfirmAction.Content = delete ? "移除" : name == null ? "创建" : "保存";
         ConfirmAction.ClearValue(BackgroundProperty);
@@ -311,9 +338,9 @@ public partial class NotebookWindow : Window
         DialogText.Text = page == null
             ? $"将永久删除回收站中的全部 {targets.Length} 篇笔记，包括搜索或筛选后未显示的内容。此操作无法撤销。"
             : $"「{page.PageTitle}」及其内容将被永久删除，此操作无法撤销。";
-        DialogText.Foreground = BrushFor("#564E4A");
+        DialogText.SetResourceReference(TextBlock.ForegroundProperty, "DialogText");
         NameBorder.Visibility = Visibility.Collapsed;
-        ConfirmAction.Background = BrushFor("#B8352B");
+        ConfirmAction.SetResourceReference(BackgroundProperty, "DangerFill");
         ConfirmAction.Foreground = Brushes.White;
         ConfirmAction.Content = emptyingTrash ? "确认清空" : "永久删除";
         Dialog.Visibility = Visibility.Visible;
@@ -383,6 +410,7 @@ public partial class NotebookWindow : Window
 
     private void Shortcut(object sender, KeyEventArgs e)
     {
+        if (App.HandleAppearanceKey(e)) return;
         if (Dialog.IsVisible)
         {
             if (e.Key == Key.Enter && BookInput.IsKeyboardFocused) { SubmitDialog(this, e); e.Handled = true; }

@@ -45,6 +45,8 @@ public partial class App : Application
         try
         {
             store = new MemoStore(dataFolder);
+            Preference = store.LoadAppearance();
+            RefreshAppearance();
             cards = store.Load();
             books = store.LoadBooks();
             CreateTray();
@@ -105,6 +107,8 @@ public partial class App : Application
     private void UserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
         if (e.Category == UserPreferenceCategory.Desktop) QueueLayout();
+        if (!Dispatcher.HasShutdownStarted)
+            Dispatcher.BeginInvoke(() => { if (Preference == Appearance.System) RefreshAppearance(); });
     }
 
     private void QueueLayout()
@@ -345,11 +349,12 @@ public partial class App : Application
     internal bool Flush()
     {
         saveTimer.Stop();
-        if (dirty.Count == 0 && !booksDirty) return true;
+        if (dirty.Count == 0 && !booksDirty && !appearanceDirty) return true;
         try
         {
-            store.Save(dirty, booksDirty ? books : null);
+            store.Save(dirty, booksDirty ? books : null, appearanceDirty ? Preference : null);
             booksDirty = false;
+            appearanceDirty = false;
             dirty.Clear();
             if (hasSaveError) Hint("已恢复保存", "修改已写入本机。");
             hasSaveError = false;
@@ -376,6 +381,7 @@ public partial class App : Application
             Font = new Drawing.Font("Microsoft YaHei UI", 9.5f), ShowImageMargin = false,
             ShowCheckMargin = true, AutoClose = true
         };
+        SetTrayAppearance();
         trayMenu.Opening += (_, e) => { FillMenu(trayMenu); e.Cancel = false; };
         tray = new Forms.NotifyIcon
         {
@@ -415,6 +421,7 @@ public partial class App : Application
             deleted.DropDownItems.Add(DeletedLabel(card).Replace("&", "&&"), null, (_, _) => Reveal(card));
         deleted.Enabled = deleted.HasDropDownItems;
         menu.Items.Add(new Forms.ToolStripSeparator());
+        AddTrayAppearance(Add("外观"));
         var startup = Add("开机启动", ToggleStartup);
         try { startup.Checked = IsStartupOn(); }
         catch (Exception) { startup.Enabled = false; }

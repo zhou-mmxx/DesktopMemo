@@ -261,6 +261,7 @@ public partial class CardWindow : Window
 
     private void OnShortcut(object sender, KeyEventArgs e)
     {
+        if (App.HandleAppearanceKey(e)) return;
         if (e.Key == Key.Apps || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift)
         {
             ShowMenu(Keyboard.FocusedElement as TextBox, false);
@@ -320,6 +321,7 @@ public partial class CardWindow : Window
         Add("在笔记本中打开", "\uE8A7", () => Requested?.Invoke(Card, CardAction.OpenPage));
         Add("在独立窗口打开", "\uE8A7", () => Requested?.Invoke(Card, CardAction.PopOut));
         Add("笔记本首页", "\uE80F", () => Requested?.Invoke(Card, CardAction.Library));
+        if (Application.Current is App app) Add(app.ToggleLabel, app.IsDark ? "\uE706" : "\uE708", app.ToggleNight);
         menu.Items.Add(new Separator());
         if (Host.HasStack)
         {

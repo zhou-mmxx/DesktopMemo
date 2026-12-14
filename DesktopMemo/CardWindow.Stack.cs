@@ -29,8 +29,7 @@ public partial class CardWindow
         Counter.Text = Host.HasStack ? $"{Host.SelectedIndex + 1} / {Host.Count}" : "";
         StackPeek.Visibility = Host.HasStack ? Visibility.Visible : Visibility.Collapsed;
         var next = Host.Page(Host.Next(1));
-        StackPeek.Background = new SolidColorBrush(next.IsList
-            ? Color.FromRgb(225, 212, 171) : Color.FromRgb(218, 215, 205));
+        StackPeek.SetResourceReference(Border.BackgroundProperty, next.IsList ? "StackList" : "StackNote");
         StackPeek.ToolTip = $"下一张 · {next.Label}";
         More.ToolTip = !Host.HasStack ? "更多操作（也可右键）" : "滚轮或滑动切换 · 点击管理叠放";
     }

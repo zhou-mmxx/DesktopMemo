@@ -53,23 +53,17 @@ public partial class NotebookWindow
         };
     }
 
-    private static readonly Dictionary<string, SolidColorBrush> Palette = [];
-    internal static SolidColorBrush BrushFor(string hex)
+    private static TextBlock Label(string value, double size = 13, string color = "BodyText")
     {
-        if (!Palette.TryGetValue(hex, out var brush))
+        var label = new TextBlock
         {
-            brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-            brush.Freeze();
-            Palette.Add(hex, brush);
-        }
-        return brush;
+            Text = value, FontSize = size,
+            TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
+        };
+        label.SetResourceReference(TextBlock.ForegroundProperty, color);
+        return label;
     }
-    private static TextBlock Label(string value, double size = 13, string color = "#50524F") => new()
-    {
-        Text = value, FontSize = size, Foreground = BrushFor(color),
-        TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
-    };
-    private static TextBlock Symbol(string value, double size = 16, string color = "#6F736F")
+    private static TextBlock Symbol(string value, double size = 16, string color = "ControlText")
     {
         var icon = Label(value, size, color);
         icon.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
@@ -79,7 +73,8 @@ public partial class NotebookWindow
     private Button Tool(string icon, string hint, Action action, string color)
     {
         var button = new Button { Style = (Style)FindResource("SmallIcon"), Content = icon,
-            ToolTip = hint, Foreground = BrushFor(color), FontSize = 15 };
+            ToolTip = hint, FontSize = 15 };
+        button.SetResourceReference(ForegroundProperty, color);
         AutomationProperties.SetName(button, hint);
         button.Click += (_, _) => action();
         return button;
@@ -91,27 +86,27 @@ public partial class NotebookWindow
     }
 
     private Button SideItem(Panel target, string title, string glyph, bool chosen, Action? click,
-        int? number = null, string color = "#646762")
+        int? number = null, string color = "NavIcon")
     {
         var line = new DockPanel();
-        var icon = Symbol(glyph, 16, chosen ? "#7F5A12" : color);
+        var icon = Symbol(glyph, 16, chosen ? "NavActiveIcon" : color);
         icon.Width = 18;
         icon.Margin = new Thickness(0, 0, 10, 0);
         DockIn(line, icon, Dock.Left);
         if (number != null)
         {
-            var n = Label(number.Value.ToString(), 12, chosen ? "#8F6820" : "#898A85");
+            var n = Label(number.Value.ToString(), 12, chosen ? "NavActiveIcon" : "MutedText");
             n.Margin = new Thickness(5,0,0,0);
             DockIn(line, n, Dock.Right);
         }
-        var name = Label(title, 13.5, chosen ? "#67491B" : "#434540");
+        var name = Label(title, 13.5, chosen ? "NavActiveText" : "NavText");
         if (chosen) name.FontWeight = FontWeights.SemiBold;
         line.Children.Add(name);
         var button = new Button
         {
-            Style = (Style)FindResource("SideButton"), Content = line,
-            Background = chosen ? BrushFor("#FFEDB9") : Brushes.Transparent
+            Style = (Style)FindResource("SideButton"), Content = line
         };
+        if (chosen) button.SetResourceReference(BackgroundProperty, "NavActive");
         if (title.Length > 10) button.ToolTip = title;
         AutomationProperties.SetName(button, title);
         if (click != null) button.Click += (_, _) => click();
@@ -132,7 +127,7 @@ public partial class NotebookWindow
         SideItem(Navigation, "我的收藏", "\uE734", location(Shelf.Favorites), () => Navigate(Shelf.Favorites), all.Count(p => p.Favorite));
         SideItem(BottomNav, "回收站", "\uE74D", location(Shelf.Trash), () => Navigate(Shelf.Trash),
             app.Pages.Count(p => p.Deleted != null));
-        string[] colors = ["#A57A31", "#488477", "#6A83BD", "#AF7263", "#8C79AE"];
+        string[] colors = ["BookGold", "BookGreen", "BookBlue", "BookRed", "BookPurple"];
         int index = 0;
         foreach (string name in app.VisibleBooks)
         {
@@ -145,7 +140,7 @@ public partial class NotebookWindow
         foreach (var page in all.Take(5))
         {
             var button = SideItem(Recent, page.PageTitle, page.IsList ? "\uE73A" : "\uE8A5", page == Current,
-                null, null, "#8A8D87");
+                null, null, "MutedText");
             WirePageButton(button, page);
         }
     }
@@ -170,19 +165,20 @@ public partial class NotebookWindow
         var top = new DockPanel { Margin = new Thickness(0, 0, 63, 0) };
         var icon = new Border
         {
-            Background = BrushFor(page.IsList ? "#E3F3EB" : "#FFF2CC"), CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(8),
             Width = 32, Height = 32, Margin = new Thickness(0,0,11,0),
-            Child = Symbol(page.IsList ? "\uE73A" : "\uE8A5", 17, page.IsList ? "#317A60" : "#996C19")
+            Child = Symbol(page.IsList ? "\uE73A" : "\uE8A5", 17, page.IsList ? "ListIcon" : "NoteIcon")
         };
+        icon.SetResourceReference(Border.BackgroundProperty, page.IsList ? "ListTint" : "NoteTint");
         DockIn(top, icon, Dock.Left);
         if (compact)
         {
-            var meta = Label($"{page.BookName}    ·    {TimeLabel(page.Deleted ?? page.Updated)}",12,"#797B75");
+            var meta = Label($"{page.BookName}    ·    {TimeLabel(page.Deleted ?? page.Updated)}",12,"SoftText");
             meta.MaxWidth = 225;
             meta.Margin = new Thickness(8,0,12,0);
             DockIn(top, meta, Dock.Right);
         }
-        var title = Label(page.PageTitle, compact ? 15 : 16, "#2B2C29");
+        var title = Label(page.PageTitle, compact ? 15 : 16, "TextMain");
         title.FontWeight = FontWeights.SemiBold;
         top.Children.Add(title);
         inside.Children.Add(top);
@@ -195,7 +191,7 @@ public partial class NotebookWindow
                 string.Join("　", page.Tasks.Take(3).Select(t => (t.Done ? "✓ " : "○ ") + t.Text)) : page.Draft;
             bool empty = string.IsNullOrWhiteSpace(text);
             if (empty) text = page.IsList ? "还没有待办事项" : "还没有正文";
-            var preview = Label(text, compact ? 12 : 13.5, empty ? "#888A84" : "#636660");
+            var preview = Label(text, compact ? 12 : 13.5, empty ? "MutedText" : "TextSecond");
             if (compact) preview.Text = preview.Text.ReplaceLineEndings(" ");
             else
             {
@@ -210,10 +206,10 @@ public partial class NotebookWindow
             foreach (var task in page.Tasks.Take(3))
             {
                 var row = new DockPanel { Height = 23 };
-                var check = Symbol(task.Done ? "\uE73A" : "\uE739", 13, task.Done ? "#519A7A" : "#8B9185");
+                var check = Symbol(task.Done ? "\uE73A" : "\uE739", 13, task.Done ? "Good" : "MutedText");
                 check.Margin = new Thickness(0,0,8,0);
                 DockIn(row, check, Dock.Left);
-                var text = Label(task.Text, 13.5, task.Done ? "#92948E" : "#565A55");
+                var text = Label(task.Text, 13.5, task.Done ? "Completed" : "BodyText");
                 if (task.Done) text.TextDecorations = TextDecorations.Strikethrough;
                 row.Children.Add(text);
                 summary.Children.Add(row);
@@ -222,13 +218,13 @@ public partial class NotebookWindow
         if (!compact)
         {
             var foot = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom };
-            var stamp = Label(TimeLabel(page.Deleted ?? page.Updated), 12, "#7D807A");
+            var stamp = Label(TimeLabel(page.Deleted ?? page.Updated), 12, "SoftText");
             stamp.Margin = new Thickness(10,0,0,0);
             DockIn(foot, stamp, Dock.Right);
-            var bookIcon = Symbol("\uE82D", 13, "#7B7E76");
+            var bookIcon = Symbol("\uE82D", 13, "SoftText");
             bookIcon.Margin = new Thickness(0,0,6,0);
             DockIn(foot, bookIcon, Dock.Left);
-            foot.Children.Add(Label(page.BookName,12,"#777A73"));
+            foot.Children.Add(Label(page.BookName,12,"SoftText"));
             Grid.SetRow(foot, 2);
             inside.Children.Add(foot);
         }
@@ -256,16 +252,16 @@ public partial class NotebookWindow
         };
         if (trash)
         {
-            actions.Children.Add(Tool("\uE7A7", "恢复笔记", () => OpenPage(page), "#557D61"));
-            actions.Children.Add(Tool("\uE74D", "永久删除", () => ConfirmPurge(page), "#B6382B"));
+            actions.Children.Add(Tool("\uE7A7", "恢复笔记", () => OpenPage(page), "Good"));
+            actions.Children.Add(Tool("\uE74D", "永久删除", () => ConfirmPurge(page), "Danger"));
         }
         else
         {
             actions.Children.Add(Tool(page.Favorite ? "\uE735" : "\uE734", page.Favorite ? "取消收藏" : "收藏",
-                () => app.ToggleFavorite(page), page.Favorite ? "#DB9B16" : "#888B84"));
+                () => app.ToggleFavorite(page), page.Favorite ? "Favorite" : "MutedText"));
             actions.Children.Add(Tool("\uE7F4", page.OnDesktop ? "从桌面移除，保留笔记" : "放到桌面",
-                () => app.SetDesktop(page, !page.OnDesktop), page.OnDesktop ? "#89641C" : "#92958F"));
-            if (page.OnDesktop) ((Button)actions.Children[1]).Background = BrushFor("#FFF3D0");
+                () => app.SetDesktop(page, !page.OnDesktop), page.OnDesktop ? "NoteIcon" : "MutedText"));
+            if (page.OnDesktop) ((Button)actions.Children[1]).SetResourceReference(BackgroundProperty, "NoteTint");
         }
         tile.Children.Add(actions);
         return tile;
@@ -313,6 +309,7 @@ public partial class NotebookWindow
                 app.EditPage(page,true);
             });
         }
+        if (separate) MenuAction(menu, app.ToggleLabel, app.IsDark ? "\uE706" : "\uE708", app.ToggleNight);
         menu.Items.Add(new Separator());
         MenuAction(menu, "移到回收站", "\uE74D", () => app.TrashPage(page));
         menu.IsOpen = true;

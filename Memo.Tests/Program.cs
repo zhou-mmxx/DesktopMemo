@@ -111,6 +111,8 @@ internal static class Program
         {
             var preview = new GesturePreview();
             preview.Resources.MergedDictionaries.Add(new ResourceDictionary
+                { Source = new Uri("/备忘录;component/Themes/Light.xaml", UriKind.Relative) });
+            preview.Resources.MergedDictionaries.Add(new ResourceDictionary
                 { Source = new Uri("/备忘录;component/Styles.xaml", UriKind.Relative) });
             return preview.Run();
         }
@@ -134,6 +136,7 @@ internal static class Program
                 TestLegacyUpgrade(root);
                 TestLargeStack(root);
             }
+            TestAppearance(app, Path.Combine(root, "integration"));
             TestNotebook(app, Path.Combine(root, "integration"));
             TestNotebookUpdates(app, Path.Combine(root, "integration"));
             Console.WriteLine($"Passed: {passed}. Images: {output}");
@@ -156,6 +159,85 @@ internal static class Program
                 if (!Directory.EnumerateFileSystemEntries(root).Any()) Directory.Delete(root);
             }
         }
+    }
+
+    private static void TestAppearance(App app, string directory)
+    {
+        static Color ColorOf(Brush brush) => ((SolidColorBrush)brush).Color;
+        static double Luminance(Brush brush)
+        {
+            var c = ColorOf(brush);
+            return .2126 * c.ScR + .7152 * c.ScG + .0722 * c.ScB;
+        }
+        static double Contrast(Brush a, Brush b)
+        {
+            var x = Luminance(a); var y = Luminance(b);
+            return (Math.Max(x,y) + .05) / (Math.Min(x,y) + .05);
+        }
+        var home = app.OpenNotebook();
+        var initial = app.Preference;
+        var card = app.Windows.OfType<CardWindow>().First(w => w.IsVisible && !w.Card.IsList);
+        var page = card.Card;
+        var other = app.OpenSeparate(page)!;
+        string oldText = page.Body;
+        home.OpenPage(page);
+        var editor = home.Document;
+        editor.Body.Text = "预览主题 · 文字与选区保持不变";
+        editor.Body.Select(2,2);
+        Click(other.Document.PreviewButton);
+        Pump(120);
+        var position = Desktop.Pixels(card.Handle);
+        var revision = page.Updated;
+        app.SetAppearance(Appearance.Light);
+        Pump();
+        var lightPaper = ColorOf(card.PaperSheet.Background);
+        var lightBackground = ColorOf(home.Shell.Background);
+        var lightKeys = app.Resources.MergedDictionaries[0].Keys.Cast<object>().ToHashSet();
+        Check(lightBackground == Colors.White && !app.IsDark && home.NightSwitch.IsChecked == false,
+            "Light mode reaches the notebook");
+        home.NightSwitch.IsChecked = true;
+        Click(home.NightSwitch);
+        Pump(100);
+        Check(app.Preference == Appearance.Dark && app.IsDark && ColorOf(home.Shell.Background) != lightBackground,
+            "Night switch changes the active palette");
+        Check(lightKeys.SetEquals(app.Resources.MergedDictionaries[0].Keys.Cast<object>()),
+            "Both appearance dictionaries expose the same resources");
+        Check(ColorOf(card.PaperSheet.Background) != lightPaper && Luminance(card.PaperSheet.Background) < .1,
+            "Visible desktop card changes to dark paper");
+        Check(ColorOf(other.CanvasRoot.Background) == ColorOf(home.Shell.Background) &&
+            Luminance(home.Shell.Background) < .1, "Detached editor updates without reopening");
+        Check(ReferenceEquals(editor.Page, page) && editor.Body.SelectedText == "主题" &&
+            page.Updated == revision && position == Desktop.Pixels(card.Handle),
+            "Selection, timestamps, identity and desktop layout unchanged by theme");
+        Check(Contrast(card.Editor.NoteText.Foreground,card.PaperSheet.Background) >= 4.5 &&
+            Contrast(editor.Body.Foreground, home.Shell.Background) >= 4.5 &&
+            Contrast(other.Document.Blocks.Children.OfType<TextBlock>().First().Foreground,other.CanvasRoot.Background) >= 4.5,
+            "Dark text contrast on cards, editing and preview");
+        using (var read = new MemoStore(directory))
+            Check(read.LoadAppearance() == Appearance.Dark && read.Load().Single(p => p.Id == page.Id).Body == editor.Body.Text,
+                "Manual appearance and pending text persist together");
+        app.RefreshAppearance(false);
+        Check(app.IsDark, "Manual mode ignores a system light-mode event");
+        app.SetAppearance(Appearance.System);
+        app.RefreshAppearance(false);
+        Pump();
+        Check(!app.IsDark && ColorOf(card.PaperSheet.Background) == lightPaper,
+            "System light mode restores original desktop colors");
+        app.RefreshAppearance(true);
+        Pump();
+        Check(app.IsDark && home.NightSwitch.IsChecked == true, "System dark event toggles all windows");
+        using (var read = new MemoStore(directory))
+            Check(read.LoadAppearance() == Appearance.System, "Persist follow-system preference, not resolved color");
+        app.ToggleNight();
+        Check(!app.IsDark && app.Preference == Appearance.Light, "Quick toggle can leave automatic mode");
+        app.SetAppearance(Appearance.Dark);
+        editor.Body.Text = oldText;
+        other.Close();
+        home.Close();
+        var again = app.OpenNotebook();
+        Check(again.NightSwitch.IsChecked == true && Luminance(again.Shell.Background) < .1, "Reopened windows use active mode");
+        app.SetAppearance(initial);
+        again.Close();
     }
 
     private static void TestNotebookUpdates(App app, string directory)
@@ -312,12 +394,30 @@ internal static class Program
         }
         else
         {
+            app.SetAppearance(Appearance.Light);
             CaptureLibrary(home, "demo-home");
+            app.SetAppearance(Appearance.Dark);
+            CaptureLibrary(home, "demo-night");
+            var card = app.Windows.OfType<CardWindow>().Single();
+            // Use enough height to show the sample checklist without clipping.
+            card.Height = 232;
+            Pump(100);
+            Snap(card, "night-note", 1.25);
+            card.Slide(new Vector(0, -1));
+            Pump(260);
+            Snap(card, "night-checklist", 1.25);
+            card.Slide(new Vector(0, -1));
+            Pump(260);
             home.OpenPage(note);
             Click(home.Document.PreviewButton);
             CaptureLibrary(home,"demo-note");
+            var separate = app.OpenSeparate(note)!;
+            CaptureVisual(separate.CanvasRoot, "night-separate");
+            separate.Close();
             home.OpenPage(list);
             CaptureLibrary(home,"demo-tasks");
+            app.SetAppearance(Appearance.Light);
+            CaptureLibrary(home,"demo-light-tasks");
         }
         home.Close();
     }

@@ -16,6 +16,14 @@
 
 源码压缩包用于开发。只想使用程序时，请在 [Releases](https://github.com/zhou-mmxx/DesktopMemo/releases/latest) 的 Assets 中选择 `DesktopMemo-win-x64.zip`。
 
+## 夜间模式
+
+点击笔记本右上角的月亮开关，或在笔记本、独立编辑窗口和桌面卡片中按 **Ctrl+Shift+L**，即可切换浅色和夜间模式。所有打开的窗口会一起更新，选区、草稿和卡片位置都会保留。
+
+首次启动跟随 Windows 的应用颜色。使用右上角开关旁的下拉箭头或托盘菜单的「外观」，可以选择「跟随系统」「浅色模式」或「夜间模式」。手动切换后会在本机记住选择。
+
+![夜间模式下的笔记本主页，使用示例内容](夜间模式.png)
+
 ## 独立编辑窗口
 
 双击首页、列表、搜索结果或「最近编辑」中的笔记和待办，可分别打开独立窗口并排编辑。再次双击同一篇会切回原窗口。编辑页右上角的弹出按钮、右键菜单和 Ctrl+Shift+O 也可以打开独立窗口。独立窗口与主页、桌面卡片共享同一篇笔记，内容同步并自动保存。
@@ -52,6 +60,7 @@
 | Ctrl+H | 打开笔记本首页 |
 | Ctrl+O | 从桌面卡片打开对应笔记 |
 | Ctrl+Shift+O | 从编辑页或桌面卡片在独立窗口打开 |
+| Ctrl+Shift+L | 在浅色模式与夜间模式间切换 |
 | Ctrl+W | 关闭当前独立编辑窗口 |
 | Ctrl+K / Ctrl+F | 在笔记本里搜索 |
 | Ctrl+E | 在笔记正文编辑与预览之间切换 |
@@ -76,6 +85,7 @@
 ## 代码结构
 
 - `DesktopMemo/App.xaml.cs` 管理单实例、托盘、开机启动、自动保存及窗口生命周期。
+- `DesktopMemo/App.Appearance.cs` 管理外观偏好和系统配色变化，`DesktopMemo/Themes` 存放两套界面配色。
 - `DesktopMemo/App.Notebook.cs` 管理笔记本和桌面卡片的关联。单一的 Memo 实例保存页面数据。
 - `DesktopMemo/NotebookWindow.xaml`、`NotebookWindow.Library.cs` 和 `PageEditor.xaml` 提供目录、搜索、收藏、编辑与预览。
 - `DesktopMemo/NoteWindow.xaml` 为每篇笔记提供独立编辑窗口，复用同一套编辑器。
