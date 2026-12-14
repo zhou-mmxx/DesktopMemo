@@ -1,0 +1,117 @@
+<UserControl x:Class="DesktopMemo.PageEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource MemoFont}" FontSize="14" PreviewKeyDown="PageKey">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="NotebookStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+      <Style x:Key="Format" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="MinWidth" Value="32"/>
+        <Setter Property="Padding" Value="8,0"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Focusable" Value="False"/>
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <Grid Margin="34,3,34,0">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="48"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/>
+    </Grid.RowDefinitions>
+    <DockPanel VerticalAlignment="Center">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="Star" Style="{StaticResource SmallIcon}" Click="FavoriteClick" FontSize="18"
+                Width="34" Height="32" Margin="0,0,9,0" AutomationProperties.Name="切换收藏"/>
+        <Button x:Name="DesktopButton" Style="{StaticResource AccentAction}" Click="DesktopClick" Height="34" Padding="12,0" Margin="0,0,6,0">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="&#xE7F4;" FontFamily="{StaticResource Icons}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+            <TextBlock x:Name="DesktopLabel" Text="放到桌面" FontSize="13"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="PageOptions" Style="{StaticResource SmallIcon}" Content="&#xE712;" Click="OptionsClick" ToolTip="笔记选项"/>
+      </StackPanel>
+      <Button x:Name="ChooseBook" Click="SelectBook" ToolTip="移到其他笔记本" Padding="8,6" HorizontalAlignment="Left">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="&#xE82D;" FontFamily="{StaticResource Icons}" Foreground="#9F7726" Margin="0,0,8,0" VerticalAlignment="Center"/>
+          <TextBlock x:Name="BookLabel" MaxWidth="202" TextTrimming="CharacterEllipsis" Foreground="#686A63" FontSize="13"/>
+          <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Icons}" Foreground="#686A63" Margin="9,0,0,0" FontSize="10" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+    </DockPanel>
+    <StackPanel Grid.Row="1" Margin="24,27,24,20">
+      <StackPanel Orientation="Horizontal" Margin="2,0,0,12">
+        <Border x:Name="KindChip" CornerRadius="7" Padding="9,4">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="KindIcon" FontFamily="{StaticResource Icons}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBlock x:Name="KindText" FontSize="12" FontWeight="SemiBold"/>
+          </StackPanel>
+        </Border>
+        <TextBlock x:Name="Progress" Foreground="#72746E" VerticalAlignment="Center" Margin="13,0,0,0" FontSize="13"/>
+      </StackPanel>
+      <TextBox x:Name="PageName" MaxLength="150" Foreground="#242724" Tag="无标题笔记" FontSize="32"
+               FontWeight="Bold" TextChanged="NameChanged" PreviewKeyDown="TitleKey" AutomationProperties.Name="笔记标题"/>
+    </StackPanel>
+    <Border x:Name="FormatBar" Grid.Row="2" Background="#F7F7F4" CornerRadius="8" Margin="24,1,24,18" Padding="5">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" x:Name="PreviewButton" Style="{StaticResource PlainAction}" Click="TogglePreview"
+                VerticalAlignment="Center" Padding="12,4" FontSize="13" Content="预览" ToolTip="编辑与预览（Ctrl+E）"/>
+        <StackPanel x:Name="Formats" Orientation="Horizontal">
+          <Button Tag="h1" Content="H1" Style="{StaticResource Format}" FontWeight="SemiBold" Click="FormatClick" ToolTip="一级标题"/>
+          <Button Tag="h2" Content="H2" Style="{StaticResource Format}" FontWeight="SemiBold" Click="FormatClick" ToolTip="二级标题"/>
+          <Border Width="1" Background="{StaticResource Line}" Margin="5,4"/>
+          <Button Tag="bold" Content="B" Style="{StaticResource Format}" FontWeight="Bold" Click="FormatClick" ToolTip="加粗（Ctrl+B）"/>
+          <Button Tag="italic" Content="I" Style="{StaticResource Format}" FontStyle="Italic" FontWeight="SemiBold" Click="FormatClick" ToolTip="斜体（Ctrl+I）"/>
+          <Border Width="1" Background="{StaticResource Line}" Margin="5,4"/>
+          <Button Tag="bullets" Content="&#xE8FD;" FontFamily="{StaticResource Icons}" Style="{StaticResource Format}" Click="FormatClick" ToolTip="项目列表"/>
+          <Button Tag="task" Content="&#xE73A;" FontFamily="{StaticResource Icons}" Style="{StaticResource Format}" Click="FormatClick" ToolTip="复选框"/>
+          <Button Tag="quote" Content="❞" FontSize="20" Style="{StaticResource Format}" Click="FormatClick" ToolTip="引用"/>
+          <Button Tag="line" Content="━" Style="{StaticResource Format}" Click="FormatClick" ToolTip="分隔线"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <TextBox x:Name="Body" Grid.Row="3" FontSize="16" Foreground="#333630" Tag="开始记录，或在行首输入 / 插入内容…"
+             TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+             Margin="24,0,24,14" TextBlock.LineHeight="28" TextBlock.LineStackingStrategy="BlockLineHeight"
+             TextChanged="BodyChanged" PreviewKeyDown="BodyKey" PreviewTextInput="OnBodyInput" AutomationProperties.Name="笔记正文"/>
+    <ScrollViewer x:Name="Reader" Grid.Row="3" Margin="25,0,24,14" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+      <StackPanel x:Name="Blocks"/>
+    </ScrollViewer>
+    <Grid x:Name="TaskArea" Grid.Row="2" Grid.RowSpan="2" Margin="24,0,24,12" Visibility="Collapsed">
+      <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition/></Grid.RowDefinitions>
+      <Border Background="#F7F8F6" CornerRadius="9" Padding="12,7,7,7" Margin="0,0,0,5">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="添加" Style="{StaticResource AccentAction}" Padding="14,4"
+                  Click="AddTask" ToolTip="添加待办（回车）" x:Name="SubmitTask"/>
+          <TextBox x:Name="NewItem" VerticalContentAlignment="Center" FontSize="15" Margin="0,0,12,0"
+                   TextChanged="DraftChanged" Tag="输入待办事项，按回车添加" PreviewKeyDown="NewItemKey" AutomationProperties.Name="新待办"/>
+        </DockPanel>
+      </Border>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <ItemsControl x:Name="TaskRows">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border BorderThickness="0,0,0,1" BorderBrush="#EFEFEB" Padding="0,9">
+                <DockPanel>
+                  <CheckBox DockPanel.Dock="Left" VerticalAlignment="Top" x:Name="Done" Style="{StaticResource TaskCheck}"
+                            IsChecked="{Binding Done, Mode=TwoWay}" Click="DoneClick" AutomationProperties.Name="{Binding Text}"/>
+                  <Button DockPanel.Dock="Right" Style="{StaticResource SmallIcon}" Content="&#xE711;" VerticalAlignment="Top"
+                          Click="RemoveTask" FontSize="12" ToolTip="移除待办" AutomationProperties.Name="移除待办"/>
+                  <TextBox x:Name="Description" Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           TextWrapping="Wrap" FontSize="16" Foreground="#373A35" Margin="8,0,10,0" VerticalContentAlignment="Center"
+                           TextChanged="ItemChanged" PreviewKeyDown="ItemKey" LostKeyboardFocus="FinishItem" AutomationProperties.Name="待办内容"/>
+                </DockPanel>
+              </Border>
+              <DataTemplate.Triggers>
+                <Trigger SourceName="Done" Property="IsChecked" Value="True">
+                  <Setter TargetName="Description" Property="Foreground" Value="#91938C"/>
+                  <Setter TargetName="Description" Property="TextDecorations" Value="Strikethrough"/>
+                </Trigger>
+              </DataTemplate.Triggers>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

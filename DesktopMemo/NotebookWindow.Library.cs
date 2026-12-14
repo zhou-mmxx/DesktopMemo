@@ -1,0 +1,262 @@
+using System.Windows.Automation;
+using System.Text.RegularExpressions;
+
+namespace DesktopMemo;
+
+public partial class NotebookWindow
+{
+    private static readonly Dictionary<string, SolidColorBrush> Palette = [];
+    internal static SolidColorBrush BrushFor(string hex)
+    {
+        if (!Palette.TryGetValue(hex, out var brush))
+        {
+            brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            brush.Freeze();
+            Palette.Add(hex, brush);
+        }
+        return brush;
+    }
+    private static TextBlock Label(string value, double size = 13, string color = "#50524F") => new()
+    {
+        Text = value, FontSize = size, Foreground = BrushFor(color),
+        TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
+    };
+    private static TextBlock Symbol(string value, double size = 16, string color = "#6F736F")
+    {
+        var icon = Label(value, size, color);
+        icon.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+        icon.TextAlignment = TextAlignment.Center;
+        return icon;
+    }
+    private Button Tool(string icon, string hint, Action action, string color)
+    {
+        var button = new Button { Style = (Style)FindResource("SmallIcon"), Content = icon,
+            ToolTip = hint, Foreground = BrushFor(color), FontSize = 15 };
+        AutomationProperties.SetName(button, hint);
+        button.Click += (_, _) => action();
+        return button;
+    }
+    private static void DockIn(DockPanel panel, FrameworkElement child, Dock where)
+    {
+        DockPanel.SetDock(child, where);
+        panel.Children.Add(child);
+    }
+
+    private Button SideItem(Panel target, string title, string glyph, bool chosen, Action click,
+        int? number = null, string color = "#646762")
+    {
+        var line = new DockPanel();
+        var icon = Symbol(glyph, 16, chosen ? "#7F5A12" : color);
+        icon.Width = 18;
+        icon.Margin = new Thickness(0, 0, 10, 0);
+        DockIn(line, icon, Dock.Left);
+        if (number != null)
+        {
+            var n = Label(number.Value.ToString(), 12, chosen ? "#8F6820" : "#898A85");
+            n.Margin = new Thickness(5,0,0,0);
+            DockIn(line, n, Dock.Right);
+        }
+        var name = Label(title, 13.5, chosen ? "#67491B" : "#434540");
+        if (chosen) name.FontWeight = FontWeights.SemiBold;
+        line.Children.Add(name);
+        var button = new Button
+        {
+            Style = (Style)FindResource("SideButton"), Content = line,
+            Background = chosen ? BrushFor("#FFEDB9") : Brushes.Transparent
+        };
+        if (title.Length > 10) button.ToolTip = title;
+        AutomationProperties.SetName(button, title);
+        button.Click += (_, _) => click();
+        target.Children.Add(button);
+        return button;
+    }
+
+    private void UpdateNavigation()
+    {
+        Navigation.Children.Clear();
+        Bookshelf.Children.Clear();
+        Recent.Children.Clear();
+        BottomNav.Children.Clear();
+        bool location(Shelf tab) => Current == null && shelf == tab && Search.Text.Trim().Length == 0;
+        var all = app.Pages.Where(p => p.Deleted == null).OrderByDescending(p => p.Updated).ToList();
+        SideItem(Navigation, "首页", "\uE80F", location(Shelf.Home), Home, all.Count);
+        SideItem(Navigation, "桌面卡片", "\uE7F4", location(Shelf.Desktop), () => Navigate(Shelf.Desktop), all.Count(p => p.OnDesktop));
+        SideItem(Navigation, "我的收藏", "\uE734", location(Shelf.Favorites), () => Navigate(Shelf.Favorites), all.Count(p => p.Favorite));
+        SideItem(BottomNav, "回收站", "\uE74D", location(Shelf.Trash), () => Navigate(Shelf.Trash),
+            app.Pages.Count(p => p.Deleted != null));
+        string[] colors = ["#A57A31", "#488477", "#6A83BD", "#AF7263", "#8C79AE"];
+        int index = 0;
+        foreach (string name in app.Books.Prepend(""))
+        {
+            var button = SideItem(Bookshelf, NameOf(Shelf.Book, name), "\uE82D",
+                location(Shelf.Book) && book == name, () => Navigate(Shelf.Book, name),
+                all.Count(p => p.Book == name), colors[index++ % colors.Length]);
+            if (name == "") continue;
+            button.PreviewMouseRightButtonUp += (_, e) => { BookOptions(button, name); e.Handled = true; };
+        }
+        RecentLabel.Visibility = all.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var page in all.Take(5))
+        {
+            SideItem(Recent, page.PageTitle, page.IsList ? "\uE73A" : "\uE8A5", page == Current,
+                () => OpenPage(page), null, "#8A8D87");
+        }
+    }
+
+    private static string TimeLabel(DateTimeOffset value)
+    {
+        var local = value.ToLocalTime();
+        if (local.Date == DateTime.Today) return $"今天 {local:HH:mm}";
+        if (local.Date == DateTime.Today.AddDays(-1)) return $"昨天 {local:HH:mm}";
+        return local.ToString(local.Year == DateTime.Today.Year ? "M月d日" : "yyyy年M月d日");
+    }
+
+    private UIElement BuildTile(Memo page, bool compact)
+    {
+        bool trash = page.Deleted != null;
+        var tile = new Grid { Margin = new Thickness(7, compact ? 4 : 7, 7, compact ? 4 : 7), Height = compact ? 69 : 185 };
+        var inside = new Grid { Margin = new Thickness(17, compact ? 8 : 15, 16, compact ? 8 : 14) };
+        inside.RowDefinitions.Add(new RowDefinition { Height = new GridLength(35) });
+        inside.RowDefinitions.Add(new RowDefinition());
+        if (!compact) inside.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
+
+        var top = new DockPanel { Margin = new Thickness(0, 0, trash ? 45 : 63, 0) };
+        var icon = new Border
+        {
+            Background = BrushFor(page.IsList ? "#E3F3EB" : "#FFF2CC"), CornerRadius = new CornerRadius(8),
+            Width = 32, Height = 32, Margin = new Thickness(0,0,11,0),
+            Child = Symbol(page.IsList ? "\uE73A" : "\uE8A5", 17, page.IsList ? "#317A60" : "#996C19")
+        };
+        DockIn(top, icon, Dock.Left);
+        if (compact)
+        {
+            var meta = Label($"{page.BookName}    ·    {TimeLabel(page.Deleted ?? page.Updated)}",12,"#797B75");
+            meta.MaxWidth = 225;
+            meta.Margin = new Thickness(8,0,12,0);
+            DockIn(top, meta, Dock.Right);
+        }
+        var title = Label(page.PageTitle, compact ? 15 : 16, "#2B2C29");
+        title.FontWeight = FontWeights.SemiBold;
+        top.Children.Add(title);
+        inside.Children.Add(top);
+        var summary = new StackPanel { Margin = new Thickness(compact ? 43 : 1, compact ? 0 : 12, 3, 0) };
+        Grid.SetRow(summary, 1);
+        inside.Children.Add(summary);
+        if (!page.IsList || compact || page.Tasks.Count == 0)
+        {
+            string text = !page.IsList ? Snippet(page.Body) : page.Tasks.Count > 0 ?
+                string.Join("　", page.Tasks.Take(3).Select(t => (t.Done ? "✓ " : "○ ") + t.Text)) : page.Draft;
+            bool empty = string.IsNullOrWhiteSpace(text);
+            if (empty) text = page.IsList ? "还没有待办事项" : "还没有正文";
+            var preview = Label(text, compact ? 12 : 13.5, empty ? "#888A84" : "#636660");
+            if (compact) preview.Text = preview.Text.ReplaceLineEndings(" ");
+            else
+            {
+                preview.TextWrapping = TextWrapping.Wrap;
+                preview.LineHeight = 22;
+                preview.MaxHeight = 66;
+            }
+            summary.Children.Add(preview);
+        }
+        else
+        {
+            foreach (var task in page.Tasks.Take(3))
+            {
+                var row = new DockPanel { Height = 23 };
+                var check = Symbol(task.Done ? "\uE73A" : "\uE739", 13, task.Done ? "#519A7A" : "#8B9185");
+                check.Margin = new Thickness(0,0,8,0);
+                DockIn(row, check, Dock.Left);
+                var text = Label(task.Text, 13.5, task.Done ? "#92948E" : "#565A55");
+                if (task.Done) text.TextDecorations = TextDecorations.Strikethrough;
+                row.Children.Add(text);
+                summary.Children.Add(row);
+            }
+        }
+        if (!compact)
+        {
+            var foot = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom };
+            var stamp = Label(TimeLabel(page.Deleted ?? page.Updated), 12, "#7D807A");
+            stamp.Margin = new Thickness(10,0,0,0);
+            DockIn(foot, stamp, Dock.Right);
+            var bookIcon = Symbol("\uE82D", 13, "#7B7E76");
+            bookIcon.Margin = new Thickness(0,0,6,0);
+            DockIn(foot, bookIcon, Dock.Left);
+            foot.Children.Add(Label(page.BookName,12,"#777A73"));
+            Grid.SetRow(foot, 2);
+            inside.Children.Add(foot);
+        }
+        var open = new Button { Style = (Style)FindResource("PageTile"), Content = inside };
+        if (page.PageTitle.Length > 7) open.ToolTip = page.PageTitle;
+        AutomationProperties.SetName(open, (trash ? "恢复 " : "打开 ") + page.PageTitle);
+        open.Click += (_, _) => OpenPage(page);
+        open.PreviewMouseRightButtonUp += (_, e) => { PageMenu(page, open); e.Handled = true; };
+        tile.Children.Add(open);
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0,compact ? 11 : 18,11,0)
+        };
+        if (trash)
+            actions.Children.Add(Tool("\uE7A7", "恢复笔记", () => OpenPage(page), "#557D61"));
+        else
+        {
+            actions.Children.Add(Tool(page.Favorite ? "\uE735" : "\uE734", page.Favorite ? "取消收藏" : "收藏",
+                () => ToggleFavorite(page), page.Favorite ? "#DB9B16" : "#888B84"));
+            actions.Children.Add(Tool("\uE7F4", page.OnDesktop ? "从桌面移除，保留笔记" : "放到桌面",
+                () => ToggleDesktop(page), page.OnDesktop ? "#89641C" : "#92958F"));
+            if (page.OnDesktop) ((Button)actions.Children[1]).Background = BrushFor("#FFF3D0");
+        }
+        tile.Children.Add(actions);
+        return tile;
+    }
+
+    private static string Snippet(string source)
+    {
+        if (source.Length > 450) source = source[..(char.IsHighSurrogate(source[449]) ? 449 : 450)];
+        source = Regex.Replace(source.Trim(), @"^(?:##? |> )", "", RegexOptions.Multiline);
+        return Regex.Replace(source, @"^- ", "•  ", RegexOptions.Multiline).Replace("**", "");
+    }
+
+    internal void ToggleFavorite(Memo page)
+    {
+        page.Favorite = !page.Favorite;
+        app.EditPage(page, true, false);
+    }
+
+    internal void ToggleDesktop(Memo page) => app.SetDesktop(page, !page.OnDesktop);
+
+    internal void BookPicker(FrameworkElement anchor, Memo page)
+    {
+        var menu = MenuFor(anchor);
+        foreach (var name in app.Books.Prepend(""))
+            MenuAction(menu, NameOf(Shelf.Book, name), page.Book == name ? "\uE73E" : "\uE82D",
+                () => { page.Book = name; app.EditPage(page, true, false); });
+        menu.Items.Add(new Separator());
+        MenuAction(menu, "新建笔记本", "\uE710", CreateBookForPage);
+        menu.IsOpen = true;
+    }
+
+    internal void PageMenu(Memo page, FrameworkElement anchor)
+    {
+        var menu = MenuFor(anchor);
+        if (page.Deleted != null) MenuAction(menu,"恢复笔记","\uE7A7",() => OpenPage(page));
+        else
+        {
+            if (Current == null) MenuAction(menu, "打开笔记", "\uE8A7", () => OpenPage(page));
+            if (page.OnDesktop)
+                MenuAction(menu, "定位桌面卡片", "\uE7F4", () => app.Reveal(page));
+            MenuAction(menu, page.OnDesktop ? "从桌面移除" : "放到桌面", "\uE8C8", () => ToggleDesktop(page));
+            MenuAction(menu, page.Favorite ? "取消收藏" : "收藏", "\uE734", () => ToggleFavorite(page));
+            if (page.IsList && page.LastRemoval != null)
+                MenuAction(menu, "撤销移除待办", "\uE7A7", () =>
+                {
+                    if (page.LastRemoval is not { } undo) return;
+                    page.Tasks.Insert(Math.Min(undo.Index,page.Tasks.Count),undo.Item);
+                    page.LastRemoval = null;
+                    app.EditPage(page,true);
+                });
+            menu.Items.Add(new Separator());
+            MenuAction(menu, "移到回收站", "\uE74D", () => app.TrashPage(page));
+        }
+        menu.IsOpen = true;
+    }
+}

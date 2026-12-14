@@ -1,21 +1,30 @@
 # DesktopMemo · 桌面备忘录
 
-把便签和待办清单放在 Windows 桌面上。可以分开摆放，也可以叠在一起，滑动切换。内容保存在本机，无需账号或网络连接。
+在笔记本里整理笔记和待办，把常用的页面放到 Windows 桌面。笔记本和桌面卡片共用同一份内容，任何一边的编辑都会同步。内容保存在本机，无需账号或网络连接。
 
 [下载 Windows x64 免安装版](https://github.com/zhou-mmxx/DesktopMemo/releases/latest/download/DesktopMemo-win-x64.zip) · [版本记录](https://github.com/zhou-mmxx/DesktopMemo/releases) · [使用说明](使用说明.txt)
 
-![四张便签和待办卡片依次滑动切换](滑动切换.gif)
+![笔记本首页，使用示例内容](笔记本主页.png)
 
 ## 开始使用
 
 1. 在 Windows 11 x64 上下载并解压 `DesktopMemo-win-x64.zip`，双击 **备忘录.exe**。发布包已包含 .NET 运行时。
-2. 点击便签正文直接输入。在待办卡片中输入后按回车添加一项，点击圆圈标记完成。
-3. 拖动标题旁的空白区域移动卡片，拖动边缘调整大小。点击图钉可置顶，按 Win+D 可回到桌面。
-4. 右键卡片可新建、隐藏或移到「最近删除」。右键系统托盘里的黄色图标可找回卡片、设置开机启动或退出。
+2. 在首页点「新建笔记」或「新建待办」。通过左侧笔记本目录、收藏和搜索找回内容。点击编辑页左上角的笔记本名称可移动笔记。
+3. 在笔记上点「放到桌面」，或点击首页缩略卡片的显示器图标。点击桌面卡片右上角的箭头可回到对应笔记。
+4. 「从桌面移除」只撤下卡片。需要删除整篇笔记时，选择「移到回收站」，也可以从回收站恢复。
+5. 关闭笔记本后卡片继续运行。双击托盘图标或再次运行程序打开主页。开机启动只恢复桌面卡片。
 
 源码压缩包用于开发。只想使用程序时，请在 [Releases](https://github.com/zhou-mmxx/DesktopMemo/releases/latest) 的 Assets 中选择 `DesktopMemo-win-x64.zip`。
 
+## 编辑笔记
+
+笔记正文支持常用 Markdown 标记。在行首输入 `/`，可插入标题、项目列表、复选框、引用或分隔线。点「预览」阅读排版后的内容，预览中的复选框也可以勾选。桌面卡片直接编辑同一份纯文本。
+
+![笔记阅读视图，使用示例内容](笔记阅读.png)
+
 ## 叠放卡片
+
+![四张便签和待办卡片依次滑动切换](滑动切换.gif)
 
 便签和待办可以任意组合，不设固定张数上限。拖动标题栏，让卡片重叠至少一半后松开即可合并，也能合并两组。通过右键菜单可在当前组中直接添加便签或待办、取出当前卡片或全部拆开。鼠标移入时可看到当前序号和总张数。
 
@@ -30,6 +39,11 @@
 | 快捷键 | 操作 |
 | --- | --- |
 | Ctrl+N / Ctrl+Shift+N | 新建便签 / 新建待办 |
+| Ctrl+H | 打开笔记本首页 |
+| Ctrl+O | 从桌面卡片打开对应笔记 |
+| Ctrl+K / Ctrl+F | 在笔记本里搜索 |
+| Ctrl+E | 在笔记正文编辑与预览之间切换 |
+| Ctrl+B / Ctrl+I | 标记粗体 / 斜体 |
 | Ctrl+Tab / Ctrl+Shift+Tab | 切换到下一张 / 上一张 |
 | Ctrl+P | 切换置顶 |
 | Ctrl+S | 立即保存 |
@@ -50,6 +64,8 @@
 ## 代码结构
 
 - `DesktopMemo/App.xaml.cs` 管理单实例、托盘、开机启动、自动保存及窗口生命周期。
+- `DesktopMemo/App.Notebook.cs` 管理笔记本和桌面卡片的关联。单一的 Memo 实例保存页面数据。
+- `DesktopMemo/NotebookWindow.xaml`、`NotebookWindow.Library.cs` 和 `PageEditor.xaml` 提供目录、搜索、收藏、编辑与预览。
 - `DesktopMemo/CardWindow.xaml`、`CardFace.xaml` 和 `Styles.xaml` 定义窗口、卡片编辑区和外观。
 - `DesktopMemo/CardFace.xaml.cs` 处理就地编辑和勾选。每组复用两个编辑区来显示当前页面和滑动中的相邻页。
 - `DesktopMemo/Memo.Stack.cs` 处理组内的排序、合并、拆分和首尾循环。

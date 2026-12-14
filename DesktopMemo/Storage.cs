@@ -1,12 +1,24 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Microsoft.Data.Sqlite;
 
 namespace DesktopMemo;
 
-internal sealed class Todo
+internal sealed class Todo : INotifyPropertyChanged
 {
-    public string Text { get; set; } = "";
-    public bool Done { get; set; }
+    private string text = "";
+    private bool done;
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public string Text
+    {
+        get => text;
+        set { if (text == value) return; text = value; PropertyChanged?.Invoke(this, new(nameof(Text))); }
+    }
+    public bool Done
+    {
+        get => done;
+        set { if (done == value) return; done = value; PropertyChanged?.Invoke(this, new(nameof(Done))); }
+    }
 }
 
 internal sealed partial class Memo
@@ -21,6 +33,12 @@ internal sealed partial class Memo
     public DateTimeOffset? Deleted { get; set; }
     public bool Hidden { get; set; }
     public bool Pinned { get; set; }
+    public bool OnDesktop { get; set; } = true;
+    public bool Favorite { get; set; }
+    public string Book { get; set; } = "";
+    public string BookName => Book.Length == 0 ? "默认笔记本" : Book;
+    public string PageTitle => !string.IsNullOrWhiteSpace(Title) ? Title.Trim()
+        : IsList ? "全部待办" : "无标题笔记";
     public string Monitor { get; set; } = "";
     // Offsets are logical pixels relative to the monitor's working area.
     public double X { get; set; }
@@ -35,9 +53,9 @@ internal sealed partial class Memo
         get
         {
             string fallback = IsList ? "全部待办" : "未命名便签";
-            string? text = IsList
+            string? text = !string.IsNullOrWhiteSpace(Title) ? Title : IsList
                 ? Tasks.FirstOrDefault(t => !t.Done)?.Text ?? Tasks.FirstOrDefault()?.Text
-                : string.IsNullOrWhiteSpace(Title) ? Body : Title;
+                : Body;
             text = text?.Trim().Split(['\n', '\r'], 2)[0];
             if (string.IsNullOrWhiteSpace(text)) return fallback;
             var info = new System.Globalization.StringInfo(text);
@@ -120,6 +138,21 @@ internal sealed class MemoStore : IDisposable
                     """;
                 command.ExecuteNonQuery();
                 tx.Commit();
+                command.Transaction = null;
+            }
+            if (version <= 2)
+            {
+                using var tx = db.BeginTransaction();
+                command.Transaction = tx;
+                command.CommandText = """
+                    CREATE TABLE IF NOT EXISTS notebooks (name TEXT PRIMARY KEY COLLATE NOCASE);
+                    ALTER TABLE cards ADD COLUMN notebook TEXT NOT NULL DEFAULT '';
+                    ALTER TABLE cards ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;
+                    ALTER TABLE cards ADD COLUMN on_desktop INTEGER NOT NULL DEFAULT 1;
+                    PRAGMA user_version=3;
+                    """;
+                command.ExecuteNonQuery();
+                tx.Commit();
             }
         }
         catch { db.Dispose(); throw; }
@@ -129,7 +162,8 @@ internal sealed class MemoStore : IDisposable
     {
         using var read = db.CreateCommand();
         read.CommandText = """
-            SELECT id,list,title,body,draft,modified,deleted,hidden,pinned,display,x,y,width,height,selected_index
+            SELECT id,list,title,body,draft,modified,deleted,hidden,pinned,display,x,y,width,height,selected_index,
+                   notebook,favorite,on_desktop
             FROM cards ORDER BY rowid
             """;
         var cards = new Dictionary<string, Memo>();
@@ -146,7 +180,8 @@ internal sealed class MemoStore : IDisposable
                     Deleted = rows.IsDBNull(6) ? null : DateTimeOffset.FromUnixTimeMilliseconds(rows.GetInt64(6)),
                     Hidden = rows.GetBoolean(7), Pinned = rows.GetBoolean(8), Monitor = rows.GetString(9),
                     X = rows.GetDouble(10), Y = rows.GetDouble(11),
-                    Width = rows.GetDouble(12), Height = rows.GetDouble(13)
+                    Width = rows.GetDouble(12), Height = rows.GetDouble(13),
+                    Book = rows.GetString(15), Favorite = rows.GetBoolean(16), OnDesktop = rows.GetBoolean(17)
                 };
                 cards.Add(card.Id, card);
                 selected[card] = rows.GetInt32(14);
@@ -160,7 +195,7 @@ internal sealed class MemoStore : IDisposable
                 if (!cards.TryGetValue(rows.GetString(0), out var host) ||
                     !cards.TryGetValue(rows.GetString(1), out var page) ||
                     host == page || host.Owner != host || page.Owner != page || page.HasStack ||
-                    host.Deleted != null || page.Deleted != null) continue;
+                    host.Deleted != null || page.Deleted != null || !host.OnDesktop || !page.OnDesktop) continue;
                 host.Append(page, false);
             }
         }
@@ -176,18 +211,38 @@ internal sealed class MemoStore : IDisposable
         return cards.Values.ToList();
     }
 
-    // Saving the card and its ordered tasks in the same transaction keeps them consistent after a crash.
-    internal void Save(IEnumerable<Memo> cards)
+    internal List<string> LoadBooks()
+    {
+        using var command = db.CreateCommand();
+        command.CommandText = "SELECT name FROM notebooks ORDER BY rowid";
+        using var rows = command.ExecuteReader();
+        var names = new List<string>();
+        while (rows.Read()) names.Add(rows.GetString(0));
+        return names;
+    }
+
+    // A book rename and all affected pages must be durable together.
+    internal void Save(IEnumerable<Memo> cards, IReadOnlyList<string>? books = null)
     {
         using var tx = db.BeginTransaction();
+        if (books != null)
+        {
+            using var book = db.CreateCommand();
+            book.Transaction = tx;
+            book.CommandText = "DELETE FROM notebooks";
+            book.ExecuteNonQuery();
+            book.CommandText = "INSERT INTO notebooks(name) VALUES ($name)";
+            var name = book.Parameters.Add("$name", SqliteType.Text);
+            foreach (var item in books) { name.Value = item; book.ExecuteNonQuery(); }
+        }
         using var upsert = db.CreateCommand();
         upsert.Transaction = tx;
         upsert.CommandText = """
-            INSERT INTO cards(id,list,title,body,draft,modified,deleted,hidden,pinned,display,x,y,width,height,selected_index)
-            VALUES ($id,$list,$title,$body,$draft,$modified,$deleted,$hidden,$pinned,$display,$x,$y,$w,$h,$selected)
+            INSERT INTO cards(id,list,title,body,draft,modified,deleted,hidden,pinned,display,x,y,width,height,selected_index,notebook,favorite,on_desktop)
+            VALUES ($id,$list,$title,$body,$draft,$modified,$deleted,$hidden,$pinned,$display,$x,$y,$w,$h,$selected,$book,$favorite,$desktop)
             ON CONFLICT(id) DO UPDATE SET title=$title,body=$body,draft=$draft,modified=$modified,
             deleted=$deleted,hidden=$hidden,pinned=$pinned,display=$display,x=$x,y=$y,width=$w,height=$h,
-            selected_index=$selected;
+            selected_index=$selected,notebook=$book,favorite=$favorite,on_desktop=$desktop;
             DELETE FROM todos WHERE card=$id;
             """;
         using var insert = db.CreateCommand();
@@ -222,6 +277,9 @@ internal sealed class MemoStore : IDisposable
             p.AddWithValue("$w", card.Width);
             p.AddWithValue("$h", card.Height);
             p.AddWithValue("$selected", card.SelectedIndex);
+            p.AddWithValue("$book", card.Book);
+            p.AddWithValue("$favorite", card.Favorite);
+            p.AddWithValue("$desktop", card.OnDesktop);
             upsert.ExecuteNonQuery();
             if (card.MembershipChanged)
             {

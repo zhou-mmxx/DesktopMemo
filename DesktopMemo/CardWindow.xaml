@@ -26,6 +26,12 @@
                   VerticalAlignment="Top" Margin="0,8,11,0">
         <TextBlock x:Name="Counter" FontSize="12" Foreground="#806424" Margin="0,0,4,0"
                    VerticalAlignment="Center" IsHitTestVisible="False"/>
+        <Button x:Name="OpenNote" Style="{StaticResource GlyphButton}" Height="26" Width="26"
+                ToolTip="在笔记本中打开（Ctrl+O）" AutomationProperties.Name="在笔记本中打开"
+                Click="OpenInNotebook">
+          <Path Data="M7,1 H13 V7 M13,1 L6,8 M5,2 H1 V13 H12 V9" Stroke="#826730"
+                StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Button>
       <Button x:Name="More" Style="{StaticResource GlyphButton}" Width="29" Height="26"
               VerticalAlignment="Center"
               AutomationProperties.Name="更多操作" ToolTip="更多操作（也可右键）" Click="OpenMenu">

@@ -31,13 +31,27 @@ public partial class CardFace : UserControl
             TaskScroll.ScrollToHome();
             loaded = true;
         }
+        SyncContent(card);
         NoteView.Visibility = card.IsList ? Visibility.Collapsed : Visibility.Visible;
         ListView.Visibility = card.IsList ? Visibility.Visible : Visibility.Collapsed;
-        Heading.Margin = new Thickness(0, 0, stacked ? 92 : 47, 0);
+        Heading.Margin = new Thickness(0, 0, stacked ? 108 : 65, 0);
+        ListTitleArea.Margin = new Thickness(14, 0, stacked ? 140 : 104, 0);
         NotePin.Foreground = new SolidColorBrush(pinned ? Color.FromRgb(176, 104, 3) : Color.FromRgb(151, 146, 134));
         NotePin.ToolTip = pinned ? "取消置顶" : "始终置顶";
         ListPin.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    internal void SyncContent(Memo page)
+    {
+        if (Card != page) return;
+        loaded = false;
+        if (Heading.Text != page.Title) Heading.Text = page.Title;
+        if (NoteText.Text != page.Body) NoteText.Text = page.Body;
+        if (Draft.Text != page.Draft) Draft.Text = page.Draft;
+        ListHeading.Text = page.PageTitle;
+        ListHeading.ToolTip = page.PageTitle;
         RefreshLabels();
+        loaded = true;
     }
 
     private void PinClick(object sender, RoutedEventArgs e) => PinRequested?.Invoke();

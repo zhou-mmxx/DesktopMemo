@@ -1,0 +1,169 @@
+<Window x:Class="DesktopMemo.NotebookWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:DesktopMemo"
+    xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+    Title="我的笔记本 · 桌面备忘录" Width="1110" Height="742" MinWidth="850" MinHeight="540"
+    Background="White" Foreground="#292A29" WindowStartupLocation="CenterScreen"
+    FontFamily="{StaticResource MemoFont}" FontSize="14" UseLayoutRounding="True"
+    TextOptions.TextFormattingMode="Display" PreviewKeyDown="Shortcut" StateChanged="ChromeChanged"
+    Deactivated="DeactivatedWindow">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="45" CornerRadius="0" ResizeBorderThickness="6" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+  </shell:WindowChrome.WindowChrome>
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="NotebookStyles.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+  <Grid x:Name="Shell" Background="White">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition x:Name="SideWidth" Width="222"/><ColumnDefinition/>
+    </Grid.ColumnDefinitions>
+    <Border x:Name="Sidebar" Background="#F7F7F5" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <Grid Margin="12,0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="61"/><RowDefinition Height="51"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="59"/>
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Margin="8,6,0,0" VerticalAlignment="Center">
+          <Border Background="#FFDA70" CornerRadius="8" Width="30" Height="30">
+            <Grid>
+              <Rectangle Margin="7,6,7,6" RadiusX="2" RadiusY="2" Stroke="#61481A" StrokeThickness="1.5" Fill="#FFF8DA"/>
+              <Path Data="M11,6 V24 M14,11 H20 M14,15 H19" StrokeThickness="1.3" Stroke="#61481A"/>
+            </Grid>
+          </Border>
+          <TextBlock Text="我的笔记本" FontSize="16" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+        <Border Grid.Row="1" Background="White" BorderBrush="#E1E1DD" BorderThickness="1" Height="35" CornerRadius="8"
+                VerticalAlignment="Top" Margin="2,2,2,0">
+          <DockPanel Margin="10,0,7,0">
+            <TextBlock Text="&#xE721;" Foreground="#787975" FontFamily="{StaticResource Icons}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="SearchKeys" DockPanel.Dock="Right" Text="Ctrl K" FontFamily="Segoe UI" FontSize="11" Foreground="#898B87" VerticalAlignment="Center"/>
+            <Button DockPanel.Dock="Right" x:Name="ClearSearch" Visibility="Collapsed" Style="{StaticResource SmallIcon}" Content="&#xE711;"
+                    FontSize="11" Width="20" Height="24" Click="ClearQuery" ToolTip="清空搜索"/>
+            <TextBox x:Name="Search" Tag="搜索笔记" FontSize="13" TextChanged="SearchChanged" VerticalContentAlignment="Center"
+                     AutomationProperties.Name="搜索笔记和待办内容"/>
+          </DockPanel>
+        </Border>
+        <StackPanel Grid.Row="2" Margin="0,0,1,0">
+            <StackPanel x:Name="Navigation"/>
+            <Border Height="1" Background="{StaticResource Line}" Margin="10,16,10,12"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,0,1,8">
+            <DockPanel Margin="0,0,4,4">
+              <Button DockPanel.Dock="Right" Style="{StaticResource SmallIcon}" Content="&#xE710;" Click="AddBook"
+                      Width="25" Height="25" FontSize="13" ToolTip="新建笔记本" AutomationProperties.Name="新建笔记本"/>
+              <TextBlock Text="笔记本" Style="{StaticResource SectionTitle}"/>
+            </DockPanel>
+            <StackPanel x:Name="Bookshelf"/>
+            <TextBlock x:Name="RecentLabel" Text="最近编辑" Style="{StaticResource SectionTitle}" Margin="11,24,0,9"/>
+            <StackPanel x:Name="Recent"/>
+          </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="4" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}">
+          <StackPanel x:Name="BottomNav" VerticalAlignment="Center"/>
+        </Border>
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions><RowDefinition Height="51"/><RowDefinition/><RowDefinition Height="36"/></Grid.RowDefinitions>
+      <DockPanel Margin="16,0,4,0">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                    shell:WindowChrome.IsHitTestVisibleInChrome="True">
+          <Button Style="{StaticResource WindowTool}" Content="&#xE921;" Click="Minimize" AutomationProperties.Name="最小化"/>
+          <Button Style="{StaticResource WindowTool}" x:Name="MaxButton" Content="&#xE922;" Click="Maximize" AutomationProperties.Name="最大化或还原"/>
+          <Button Style="{StaticResource WindowTool}" Content="&#xE8BB;" Click="CloseLibrary" AutomationProperties.Name="关闭笔记本" ToolTip="关闭笔记本，桌面卡片继续运行"/>
+        </StackPanel>
+        <Button DockPanel.Dock="Left" Style="{StaticResource SmallIcon}" Content="&#xE700;" Click="ToggleSidebar" ToolTip="展开或收起侧栏"
+                shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="切换侧栏"/>
+        <Button DockPanel.Dock="Left" x:Name="Back" Style="{StaticResource SmallIcon}" Content="&#xE72B;" Click="NavigateBack"
+                Margin="3,0,0,0" shell:WindowChrome.IsHitTestVisibleInChrome="True" Visibility="Collapsed" ToolTip="返回"/>
+        <Button DockPanel.Dock="Left" x:Name="Crumb" FontSize="13" Click="NavigateBack" Foreground="#696B68" MaxWidth="190"
+                shell:WindowChrome.IsHitTestVisibleInChrome="True" Margin="5,0,0,0" VerticalAlignment="Center"/>
+        <TextBlock x:Name="PageCrumb" TextTrimming="CharacterEllipsis" Foreground="#73746E" FontSize="13" VerticalAlignment="Center"/>
+      </DockPanel>
+      <Grid Grid.Row="1" x:Name="LibraryView" Margin="34,9,34,0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="164"/><RowDefinition Height="71"/><RowDefinition/>
+        </Grid.RowDefinitions>
+        <Border CornerRadius="17">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.4">
+              <GradientStop Offset="0" Color="#FFF9E9"/><GradientStop Offset="1" Color="#FFF0C4"/>
+            </LinearGradientBrush>
+          </Border.Background>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="0.72*"/></Grid.ColumnDefinitions>
+            <local:NotebookArt Grid.Column="1" HorizontalAlignment="Right" MaxWidth="338" Margin="0,1,14,0"/>
+            <StackPanel VerticalAlignment="Center" Margin="29,0,0,0">
+              <TextBlock x:Name="DateLine" FontSize="13" Foreground="#886B33" Margin="1,0,0,6"/>
+              <DockPanel LastChildFill="False">
+                <Button DockPanel.Dock="Right" x:Name="BookMenu" Visibility="Collapsed" Content="&#xE712;"
+                        Style="{StaticResource SmallIcon}" Click="ManageBook" ToolTip="管理笔记本"/>
+                <TextBlock x:Name="ViewTitle" Text="我的笔记" FontSize="29" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+              <StackPanel Orientation="Horizontal" x:Name="CreateTools" Margin="0,17,0,0">
+                <Button Style="{StaticResource AccentAction}" Click="NewNote" ToolTip="新建笔记  Ctrl+N" AutomationProperties.Name="新建笔记">
+                  <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE710;" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="新建笔记"/></StackPanel>
+                </Button>
+                <Button Style="{StaticResource PlainAction}" Margin="10,0,0,0" Click="NewList" ToolTip="新建待办  Ctrl+Shift+N" AutomationProperties.Name="新建待办">
+                  <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE73A;" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="新建待办"/></StackPanel>
+                </Button>
+              </StackPanel>
+              <TextBlock x:Name="TrashHint" Text="点击已删除的笔记即可恢复" Visibility="Collapsed" Foreground="#80693B" Margin="0,16,0,0"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <DockPanel Grid.Row="1" VerticalAlignment="Center">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button x:Name="Order" Foreground="#63645F" FontSize="13" Click="ChooseOrder" ToolTip="排序方式"/>
+            <Border Width="1" Height="15" Margin="4,0,7,0" Background="{StaticResource Line}"/>
+            <Button x:Name="GridMode" Style="{StaticResource SmallIcon}" Content="&#xE80A;" ToolTip="卡片视图" Click="ChangeLayout" AutomationProperties.Name="卡片视图"/>
+            <Button x:Name="ListMode" Style="{StaticResource SmallIcon}" Content="&#xE8FD;" ToolTip="列表视图" Click="ChangeLayout" AutomationProperties.Name="列表视图"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="AllTypes" Content="全部" Style="{StaticResource Filter}" Click="FilterChanged"/>
+            <Button x:Name="NoteType" Content="笔记" Style="{StaticResource Filter}" Click="FilterChanged"/>
+            <Button x:Name="ListType" Content="待办" Style="{StaticResource Filter}" Click="FilterChanged"/>
+          </StackPanel>
+        </DockPanel>
+        <ScrollViewer Grid.Row="2" x:Name="CollectionScroll" Margin="-7,-6,-7,0" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" SizeChanged="CollectionSizeChanged">
+          <UniformGrid x:Name="Tiles" Columns="2" VerticalAlignment="Top"/>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" x:Name="Empty" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock x:Name="EmptyGlyph" Text="&#xE8A5;" FontFamily="{StaticResource Icons}" FontSize="39" Foreground="#C5AD6D" HorizontalAlignment="Center"/>
+          <TextBlock x:Name="EmptyTitle" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,17,0,7"/>
+          <TextBlock x:Name="EmptyDetail" Foreground="{StaticResource SoftText}" HorizontalAlignment="Center"/>
+        </StackPanel>
+      </Grid>
+      <local:PageEditor Grid.Row="1" x:Name="Document" Visibility="Collapsed"/>
+      <DockPanel Grid.Row="2" Margin="33,0,33,0">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Ellipse x:Name="SaveDot" Width="6" Height="6" Fill="#66A587" Margin="0,0,6,0"/>
+          <TextBlock x:Name="SaveLabel" FontSize="12" Foreground="{StaticResource SoftText}"/>
+        </StackPanel>
+        <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="{StaticResource SoftText}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+      </DockPanel>
+    </Grid>
+    <Grid Grid.ColumnSpan="2" x:Name="Dialog" Visibility="Collapsed" Background="#432B2C2D" shell:WindowChrome.IsHitTestVisibleInChrome="True"
+          KeyboardNavigation.TabNavigation="Cycle">
+      <Border Background="White" CornerRadius="16" Width="392" Padding="25" VerticalAlignment="Center">
+        <StackPanel>
+          <TextBlock x:Name="DialogTitle" FontSize="19" FontWeight="SemiBold"/>
+          <Border x:Name="NameBorder" BorderThickness="1.5" BorderBrush="#E4BB50" CornerRadius="6" Margin="0,19,0,0" Padding="10,8">
+            <TextBox x:Name="BookInput" MaxLength="48" Tag="笔记本名称" AutomationProperties.Name="笔记本名称"/>
+          </Border>
+          <TextBlock x:Name="DialogText" TextWrapping="Wrap" Foreground="#777674" Margin="0,9,0,0" FontSize="13"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button Content="取消" Margin="0,0,9,0" Padding="17,7" Click="CancelDialog"/>
+            <Button x:Name="ConfirmBook" Style="{StaticResource AccentAction}" Click="SubmitBook" Content="创建"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

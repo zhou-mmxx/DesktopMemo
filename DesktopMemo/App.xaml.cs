@@ -38,7 +38,7 @@ public partial class App : Application
         wake = new EventWaitHandle(false, EventResetMode.AutoReset, instanceName, out bool first);
         if (!first)
         {
-            if (!auto) wake.Set();
+                if (!auto) wake.Set();
             Shutdown();
             return;
         }
@@ -46,6 +46,7 @@ public partial class App : Application
         {
             store = new MemoStore(dataFolder);
             cards = store.Load();
+            books = store.LoadBooks();
             CreateTray();
             saveTimer.Tick += (_, _) => Flush();
             layoutTimer.Tick += (_, _) => RestoreLayout();
@@ -54,7 +55,7 @@ public partial class App : Application
             SystemEvents.UserPreferenceChanged += UserPreferenceChanged;
             listener = ThreadPool.RegisterWaitForSingleObject(wake, (_, _) =>
             {
-                if (!Dispatcher.HasShutdownStarted) Dispatcher.BeginInvoke(RevealAll);
+                if (!Dispatcher.HasShutdownStarted) Dispatcher.BeginInvoke(() => OpenNotebook());
             }, null, Timeout.Infinite, false);
 
             if (cards.Count == 0)
@@ -70,8 +71,8 @@ public partial class App : Application
             {
                 foreach (var card in Hosts().Where(m => !m.Hidden))
                     ShowCard(card, !auto);
-                if (!auto && windows.Count == 0) RevealAll();
             }
+            if (!auto && dataFolder == MemoStore.DataFolder) OpenNotebook();
             desktopTimer.Start();
         }
         catch (Exception ex)
@@ -124,7 +125,7 @@ public partial class App : Application
         Flush();
     }
 
-    private IEnumerable<Memo> Hosts() => cards.Where(m => m.Deleted == null && m.Owner == m);
+    private IEnumerable<Memo> Hosts() => cards.Where(m => m.OnDesktop && m.Deleted == null && m.Owner == m);
 
     private Memo MakeCard(bool list)
     {
@@ -160,6 +161,9 @@ public partial class App : Application
 
     internal void HandleRequest(Memo card, CardAction action)
     {
+        if (action == CardAction.OpenPage) { OpenNotebook(card); return; }
+        if (action == CardAction.Library) { OpenNotebook(); return; }
+        if (action == CardAction.Unlink) { SetDesktop(card, false); return; }
         card = card.Owner;
         switch (action)
         {
@@ -175,8 +179,8 @@ public partial class App : Application
                 if (Matches(card).FirstOrDefault() is { } other) Join(card, other, false);
                 break;
             case CardAction.Split: Split(card); break;
-            case CardAction.Detach: RemoveFront(card, false); break;
-            case CardAction.Delete: RemoveFront(card, true); break;
+            case CardAction.Detach: RemovePage(card.Front, Removal.Detach); break;
+            case CardAction.Delete: RemovePage(card.Front, Removal.Trash); break;
             case CardAction.RestoreDeleted:
                 var recent = new ContextMenu { Placement = PlacementMode.MousePoint, PlacementTarget = windows[card] };
                 foreach (var memo in DeletedCards())
@@ -248,23 +252,32 @@ public partial class App : Application
         dirty.Add(page);
     }
 
-    private void RemoveFront(Memo host, bool delete)
+    private enum Removal { Detach, Unlink, Trash }
+
+    private void RemovePage(Memo removed, Removal operation)
     {
-        if (!host.HasStack && !delete) return;
-        var removed = host.Front;
+        var host = removed.Owner;
+        if (operation == Removal.Detach && !host.HasStack) return;
+        var previous = host.Front;
+        bool wasHidden = host.Hidden;
+        host.Select(host.IndexOf(removed));
         var survivor = host.DetachFront();
-        if (delete) removed.Deleted = DateTimeOffset.Now;
+        if (operation == Removal.Trash) removed.Deleted = DateTimeOffset.Now;
+        if (operation == Removal.Unlink) removed.OnDesktop = false;
+        removed.Hidden = false;
         if (removed == host && windows.Remove(host, out var old)) old.Dismiss();
         if (survivor != null)
         {
-            survivor.Hidden = false;
-            ShowCard(survivor, true).RefreshStack();
+            if (previous != removed) survivor.Select(survivor.IndexOf(previous));
+            survivor.Hidden = wasHidden;
+            if (!wasHidden) ShowCard(survivor, true).RefreshStack();
+            else if (windows.TryGetValue(survivor, out var hidden)) hidden.RefreshStack();
             dirty.Add(survivor);
         }
-        if (!delete) ShowDetached(removed);
+        if (operation == Removal.Detach) ShowDetached(removed);
         MarkChanged(removed, true);
-        if (!windows.Values.Any(w => w.IsVisible))
-            Hint("已移到最近删除", "右键任务栏托盘里的黄色图标，可以恢复这张卡片。");
+        if (operation == Removal.Trash && notebook == null && !windows.Values.Any(w => w.IsVisible))
+            Hint("已移到回收站", "双击托盘里的黄色图标，可以从笔记本恢复。");
     }
 
     private IEnumerable<Memo> DeletedCards() => cards.Where(m => m.Deleted != null).OrderByDescending(m => m.Deleted);
@@ -276,11 +289,18 @@ public partial class App : Application
         card.Hidden = true;
         window.Hide();
         MarkChanged(card, true);
-        if (!windows.Values.Any(w => w.IsVisible)) Hint("卡片已隐藏", "双击托盘里的黄色备忘录图标，可以找回卡片。");
+        if (!windows.Values.Any(w => w.IsVisible)) Hint("卡片已隐藏", "右键托盘图标，选择「显示全部桌面卡片」。");
     }
 
     internal void Reveal(Memo card)
     {
+        if (!card.OnDesktop)
+        {
+            card.Deleted = null;
+            MarkChanged(card, true);
+            OpenNotebook(card);
+            return;
+        }
         var owner = card.Owner;
         var window = RevealHost(owner);
         if (owner.Front != card) window.GoTo(owner.IndexOf(card));
@@ -300,27 +320,30 @@ public partial class App : Application
     {
         var available = Hosts().ToList();
         foreach (var card in available) RevealHost(card);
-        if (available.Count == 0) NewCard(false);
+        if (available.Count == 0) OpenNotebook();
     }
 
     private void MarkChanged(Memo card, bool immediate)
     {
         dirty.Add(card);
+        notebook?.PageChanged(card);
         saveTimer.Stop();
         if (immediate) Flush();
         else saveTimer.Start();
     }
 
-    private bool Flush()
+    internal bool Flush()
     {
         saveTimer.Stop();
-        if (dirty.Count == 0) return true;
+        if (dirty.Count == 0 && !booksDirty) return true;
         try
         {
-            store.Save(dirty);
+            store.Save(dirty, booksDirty ? books : null);
+            booksDirty = false;
             dirty.Clear();
             if (hasSaveError) Hint("已恢复保存", "修改已写入本机。");
             hasSaveError = false;
+            notebook?.SaveStatus("已保存");
             saveTimer.Interval = TimeSpan.FromMilliseconds(400);
             return true;
         }
@@ -328,6 +351,7 @@ public partial class App : Application
         {
             if (!hasSaveError) Hint("尚未保存，请勿退出", "请检查磁盘空间和数据目录。程序将自动重试，也可按 Ctrl+S。", true);
             hasSaveError = true;
+            notebook?.SaveStatus("保存失败，正在重试");
             saveTimer.Interval = TimeSpan.FromSeconds(6);
             saveTimer.Start();
             return false;
@@ -346,9 +370,9 @@ public partial class App : Application
         tray = new Forms.NotifyIcon
         {
             Icon = icon ?? Drawing.SystemIcons.Application, ContextMenuStrip = trayMenu,
-            Text = "桌面备忘录 · 双击显示全部，右键管理", Visible = true
+            Text = "桌面备忘录 · 双击打开笔记本，右键管理卡片", Visible = true
         };
-        tray.MouseDoubleClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) RevealAll(); };
+        tray.MouseDoubleClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) OpenNotebook(); };
     }
 
     private void FillMenu(Forms.ContextMenuStrip menu)
@@ -361,12 +385,14 @@ public partial class App : Application
             menu.Items.Add(item);
             return item;
         }
+        Add("打开笔记本", () => OpenNotebook());
+        menu.Items.Add(new Forms.ToolStripSeparator());
         Add("新建便签", () => NewCard(false));
         Add("新建待办", () => NewCard(true));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        Add("显示全部卡片", RevealAll);
+        Add("显示全部桌面卡片", RevealAll);
         var active = Add("我的卡片");
-        foreach (var card in cards.Where(c => c.Deleted == null))
+        foreach (var card in cards.Where(c => c.OnDesktop && c.Deleted == null))
         {
             var host = card.Owner;
             string prefix = host.Hidden ? "已隐藏 · " : host.Pinned ? "置顶 · " : "";
@@ -414,6 +440,7 @@ public partial class App : Application
         if (!Flush() && MessageBox.Show("仍有修改未保存，退出会丢失这些修改。确定退出吗？", "保存失败",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         quitting = true;
+        notebook?.Close();
         foreach (var window in windows.Values.ToArray()) window.Dismiss();
         Shutdown();
     }

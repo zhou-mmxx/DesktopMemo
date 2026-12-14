@@ -31,14 +31,15 @@
           <RowDefinition Height="40"/><RowDefinition Height="36"/><RowDefinition/>
         </Grid.RowDefinitions>
         <Border Background="{StaticResource Band}" CornerRadius="22,22,0,0"/>
-        <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left">
-          <TextBlock Text="全部待办" FontSize="17" FontWeight="Bold" Foreground="{StaticResource Gold}"/>
-          <Button Style="{StaticResource GlyphButton}" x:Name="ListPin" Click="PinClick"
+        <DockPanel x:Name="ListTitleArea" Margin="14,0,120,0" VerticalAlignment="Center" HorizontalAlignment="Left">
+          <Button DockPanel.Dock="Right" Style="{StaticResource GlyphButton}" x:Name="ListPin" Click="PinClick"
                   ToolTip="取消置顶" AutomationProperties.Name="取消待办置顶" Margin="3,0,0,0">
             <Path Fill="#986106" Stretch="Uniform" Width="12" Height="13"
                   Data="M5,2 Q5,1 7,1 H17 Q19,1 19,2 Q19,4 17,4 L17.7,10 21,13 Q22,15 20,15 L13,15 12.6,21 Q12,23 11.4,21 L11,15 4,15 Q2,15 3,13 L6.3,10 7,4 Q5,4 5,2 Z"/>
           </Button>
-        </StackPanel>
+          <TextBlock x:Name="ListHeading" Text="全部待办" TextTrimming="CharacterEllipsis"
+                     FontSize="17" FontWeight="Bold" Foreground="{StaticResource Gold}"/>
+        </DockPanel>
         <Button Style="{StaticResource GlyphButton}" x:Name="Plus" Click="AddTaskClick" Height="32" Width="32"
                 HorizontalAlignment="Right" Margin="0,0,8,0" ToolTip="添加待办（回车）" AutomationProperties.Name="添加待办">
           <Path Data="M0,8 L16,8 M8,0 L8,16" Stroke="{StaticResource Gold}" StrokeThickness="1.9"

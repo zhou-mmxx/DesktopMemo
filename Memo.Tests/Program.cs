@@ -122,16 +122,26 @@ internal static class Program
         try
         {
             Pump(300);
-            Run(app, root, args.Contains("--desktop"));
-            TestMultiple(app, Path.Combine(root, "integration"));
-            TestLegacyUpgrade(root);
-            TestLargeStack(root);
+            if (args.Contains("--preview-home") || args.Contains("--capture-home"))
+            {
+                PreviewHome(app, args.Contains("--preview-home"));
+                return 0;
+            }
+            if (!args.Contains("--notebook"))
+            {
+                Run(app, root, args.Contains("--desktop"));
+                TestMultiple(app, Path.Combine(root, "integration"));
+                TestLegacyUpgrade(root);
+                TestLargeStack(root);
+            }
+            TestNotebook(app, Path.Combine(root, "integration"));
             Console.WriteLine($"Passed: {passed}. Images: {output}");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         finally
         {
+            foreach (var window in app.Windows.OfType<NotebookWindow>().ToList()) window.Close();
             foreach (var window in app.Windows.OfType<CardWindow>().ToList()) window.Dismiss();
             app.Shutdown();
             Pump(10);
@@ -144,6 +154,181 @@ internal static class Program
                 if (!Directory.EnumerateFileSystemEntries(root).Any()) Directory.Delete(root);
             }
         }
+    }
+
+    private static void PreviewHome(App app, bool interactive)
+    {
+        const string work = "工作记录", trips = "旅行手记", ideas = "灵感收集";
+        foreach (var name in new[]{ work, trips, ideas }) app.ChangeBook(null, name);
+        var note = app.Pages.Single(p => !p.IsList);
+        var list = app.Pages.Single(p => p.IsList);
+        var now = DateTimeOffset.Now;
+        void Fill(Memo page, string name, string title, string body, int minutes, bool favorite = false)
+        {
+            page.Title = title;
+            page.Book = name;
+            page.Favorite = favorite;
+            page.Updated = now.AddMinutes(-minutes);
+            if (page.IsList)
+                foreach (var item in body.Split('|')) page.Tasks.Add(new Todo { Text = item.TrimStart('+'), Done = item.StartsWith('+') });
+            else page.Body = body.ReplaceLineEndings("\r\n");
+            app.EditPage(page,true,false);
+        }
+        Fill(note, ideas, "冬日光影", "午后的阳光落在书桌上，给窗边的植物拍一组照片。\n\n## 画面细节\n- 玻璃杯在桌上的投影\n- 叶子边缘的透光感\n\n> 留出一点空白，让光影成为主角。", 2, true);
+        Fill(list, work, "本周待办", "+整理会议纪要|确认画册的封面|周五前完成初稿", 16);
+        Fill(app.CreatePage(false,trips), trips, "海边散步", "沿着海岸线往南走，路过一座白色灯塔。回程去码头旁的咖啡店。", 63);
+        Fill(app.CreatePage(false,work), work, "设计讨论", "首页保留足够的留白，缩短从打开页面到开始记录的路径。", 1281);
+        Fill(app.CreatePage(true,trips), trips, "出行清单", "+预订车票|给相机充电|带上速写本和铅笔", 1430, true);
+        Fill(app.CreatePage(false,ideas), ideas, "阅读随记", "记录喜欢的句子，也记下读到那一页时，脑海里浮现的画面。", 5200);
+        var home = app.OpenNotebook();
+        var time = DateTime.UtcNow.AddMinutes(4);
+        if (interactive)
+        {
+            home.Title = "笔记本预览 · 临时测试数据";
+            Console.WriteLine("Notebook preview is open");
+            while (home.IsVisible && DateTime.UtcNow < time) Pump(100);
+        }
+        else
+        {
+            CaptureLibrary(home, "demo-home");
+            home.OpenPage(note);
+            Click(home.Document.PreviewButton);
+            CaptureLibrary(home,"demo-note");
+            home.OpenPage(list);
+            CaptureLibrary(home,"demo-tasks");
+        }
+        home.Close();
+    }
+
+    private static void CaptureLibrary(NotebookWindow home, string name)
+    {
+        Pump(250);
+        home.UpdateLayout();
+        var visual = home.Shell;
+        var image = new RenderTargetBitmap((int)visual.ActualWidth, (int)visual.ActualHeight,
+            96, 96, PixelFormats.Pbgra32);
+        image.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        using var destination = File.Create(Path.Combine(output, name + ".png"));
+        encoder.Save(destination);
+    }
+
+    private static void TestNotebook(App app, string directory)
+    {
+        CardWindow? CardFor(Memo page) => app.Windows.OfType<CardWindow>().SingleOrDefault(w => w.Host == page.Owner);
+        var home = app.OpenNotebook();
+        Check(home.IsVisible && home.Current == null, "Open notebook home");
+        Check(home.Results().Count() == app.Pages.Count(p => p.Deleted == null), "All active cards are notebook pages");
+        CaptureLibrary(home, "notebook-start");
+        int before = app.Pages.Count;
+        Check(app.ChangeBook(null, "工作笔记") && app.ChangeBook(null, "旅行手记"), "Create notebooks");
+        Check(!app.ChangeBook(null, "工作笔记"), "Duplicate notebook names are rejected");
+        home.Navigate(Shelf.Book,"工作笔记");
+        home.Create(false);
+        var page = home.Current!;
+        var doc = home.Document;
+        Check(page.Book == "工作笔记" && !page.OnDesktop && CardFor(page) == null, "A new page stays off the desktop");
+        doc.PageName.Text = "周五创意会";
+        doc.Body.Text = "讨论清单\r\n- 画册的封面配色\r\n- 二月的展览安排\r\n\r\n> 空出半天，去街上收集一些色彩。\r\n\r\n- [ ] 确认样纸";
+        doc.Body.CaretIndex = 1;
+        doc.ApplyFormat("h1");
+        Check(page.Body.StartsWith("# 讨论清单"), "Heading formatting");
+        Click(doc.PreviewButton);
+        Pump();
+        Check(doc.Reader.IsVisible && doc.Blocks.Children.Count >= 6, "Readable note blocks");
+        var box = Descendants<CheckBox>(doc.Blocks).Single();
+        box.IsChecked = true;
+        Click(box);
+        Check(page.Body.Contains("- [x] 确认样纸"), "Interactive checkboxes write back to source text");
+        Click(doc.Star);
+        Click(doc.DesktopButton);
+        var card = CardFor(page)!;
+        Pump(100);
+        Check(page.OnDesktop && page.Favorite && card.IsVisible && card.Editor.NoteText.Text == page.Body &&
+            app.Pages.Count == before + 1, "Place one note on the desktop without copying it");
+        CaptureLibrary(home, "notebook-reader");
+        Click(doc.PreviewButton);
+        card.Editor.NoteText.Text += "\r\n和印厂预约打样";
+        card.Editor.Heading.Text = "周五创意会 · 会议纪要";
+        Check(doc.Body.Text == page.Body && doc.PageName.Text == page.Title, "Card edits reach open notebook");
+        doc.Body.Text += "\r\n- 已收到色卡";
+        Check(card.Editor.NoteText.Text == page.Body, "Notebook edits reach open card");
+        CaptureLibrary(home, "notebook-editor");
+        Click(doc.DesktopButton);
+        app.RevealAll();
+        Check(!page.OnDesktop && CardFor(page) == null && app.Pages.Contains(page) && page.Deleted == null,
+            "Unlink preserves the note and tray recall does not republish it");
+        home.Navigate(Shelf.Favorites);
+        Check(home.Results().Contains(page), "Favorite filter");
+        home.Navigate(Shelf.Desktop);
+        Check(!home.Results().Contains(page), "Desktop filter");
+        home.Search.Text = "和印厂预约";
+        Check(home.Results().Single() == page, "Search body across notebooks");
+        home.Navigate(Shelf.Book, "旅行手记");
+        home.Create(true);
+        var tasks = home.Current!;
+        doc.PageName.Text = "旅行前的准备";
+        foreach (string text in new[] { "把相机电池充满", "预订返程车票", "整理城市地图" })
+        {
+            doc.NewItem.Text = text;
+            Click(doc.SubmitTask);
+        }
+        Click(doc.DesktopButton);
+        Pump(100);
+        var list = CardFor(tasks)!;
+        Check(list.Editor.ListHeading.Text == tasks.Title && list.Editor.Rows.Items.Count == 3,
+            "Named checklist on both surfaces");
+        var check = Descendants<CheckBox>(doc.TaskRows).First();
+        check.IsChecked = true;
+        Click(check);
+        Pump(90);
+        Check(Descendants<CheckBox>(list.Editor.Rows).First().IsChecked == true, "Notebook completion updates desktop");
+        var item = Descendants<CheckBox>(list.Editor.Rows).Last();
+        item.IsChecked = true;
+        Click(item);
+        list.Editor.Draft.Text = "准备一张备用存储卡";
+        Pump(70);
+        Check(doc.NewItem.Text == tasks.Draft && Descendants<CheckBox>(doc.TaskRows).Last().IsChecked == true,
+            "Desktop draft and completion reach notebook");
+        CaptureLibrary(home, "notebook-list");
+        home.Home();
+        Click(list.OpenNote);
+        Check(home.Current == tasks && app.Windows.OfType<NotebookWindow>().Count() == 1, "Open a specific page from its card");
+        app.HandleRequest(tasks, CardAction.AppendNote);
+        var partner = list.Card;
+        list.Editor.Heading.Text = "清晨的湖边";
+        list.Editor.NoteText.Text = "日出前到达观景平台，用长焦镜头记录水面的薄雾。";
+        app.HandleRequest(tasks, CardAction.AppendList);
+        var last = list.Card;
+        app.SetDesktop(partner, false);
+        Check(tasks.Count == 2 && tasks.Front == last && !partner.OnDesktop && partner.Deleted == null,
+            "Unlink a non-front stacked page without disturbing its neighbors");
+        app.SetDesktop(tasks, false);
+        Check(!tasks.OnDesktop && last.Owner == last && CardFor(last)!.IsVisible, "Unlink a stack owner without closing other pages");
+        app.TrashPage(last);
+        Check(last.Deleted != null && CardFor(last) == null, "Trash a linked note");
+        app.TrashPage(page);
+        app.RestorePage(page);
+        Check(page.Deleted == null && !page.OnDesktop && CardFor(page) == null, "Restore a notebook-only page without a card");
+        Check(app.ChangeBook("工作笔记", "项目记录") && page.Book == "项目记录", "Renaming a notebook preserves its pages");
+        Check(app.ChangeBook("旅行手记", null) && tasks.Book == "" && tasks.Tasks.Count == 3, "Removing notebook preserves checklists");
+        app.SetDesktop(page, true);
+        home.Home();
+        CaptureLibrary(home, "notebook-home");
+        home.Width = 860;
+        home.Height = 570;
+        Click(home.ListMode);
+        CaptureLibrary(home, "notebook-compact");
+        home.Navigate(Shelf.Trash);
+        Check(home.Results().Contains(last) && !home.Results().Contains(page), "Trash filter");
+        home.Close();
+        Check(CardFor(page)!.IsVisible, "Close notebook without exiting desktop cards");
+        using var read = new MemoStore(directory);
+        var loaded = read.Load();
+        var stored = loaded.Single(p => p.Id == page.Id);
+        Check(stored.OnDesktop && stored.Favorite && stored.Body == page.Body && stored.Book == page.Book &&
+            read.LoadBooks().Contains("项目记录"), "Persist pages, desktop links, favorites, notebooks and text");
     }
 
     private static void TestMultiple(App app, string directory)
@@ -260,6 +445,10 @@ internal static class Program
             cmd.CommandText = """
                 DROP TABLE stack_members;
                 ALTER TABLE cards DROP COLUMN selected_index;
+                DROP TABLE notebooks;
+                ALTER TABLE cards DROP COLUMN notebook;
+                ALTER TABLE cards DROP COLUMN favorite;
+                ALTER TABLE cards DROP COLUMN on_desktop;
                 UPDATE cards SET hidden=0,deleted=NULL;
                 PRAGMA user_version=0;
                 """;

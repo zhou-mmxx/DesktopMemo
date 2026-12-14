@@ -7,7 +7,7 @@ using Forms = System.Windows.Forms;
 
 namespace DesktopMemo;
 
-internal enum CardAction { NewNote, NewList, Hide, Delete, RestoreDeleted, Merge, Split, Detach, AppendNote, AppendList }
+internal enum CardAction { OpenPage, Library, Unlink, NewNote, NewList, Hide, Delete, RestoreDeleted, Merge, Split, Detach, AppendNote, AppendList }
 
 public partial class CardWindow : Window
 {
@@ -43,8 +43,8 @@ public partial class CardWindow : Window
         RefreshStack();
         Tools.Opacity = 0;
         MouseEnter += (_, _) => Tools.Opacity = 1;
-        MouseLeave += (_, _) => { if (!More.IsKeyboardFocused) Tools.Opacity = 0; };
-        More.IsKeyboardFocusedChanged += (_, _) => Tools.Opacity = IsMouseOver || More.IsKeyboardFocused ? 1 : 0;
+        MouseLeave += (_, _) => { if (!Tools.IsKeyboardFocusWithin) Tools.Opacity = 0; };
+        Tools.IsKeyboardFocusWithinChanged += (_, _) => Tools.Opacity = IsMouseOver || Tools.IsKeyboardFocusWithin ? 1 : 0;
         LostMouseCapture += (_, e) =>
         {
             if (e.OriginalSource != this) return;
@@ -96,6 +96,13 @@ public partial class CardWindow : Window
         Activate();
         if (Card.IsList) Editor.Draft.Focus();
         else Editor.Heading.Focus();
+    }
+
+    internal void SyncContent(Memo page)
+    {
+        FaceA.SyncContent(page);
+        FaceB.SyncContent(page);
+        UpdateFront();
     }
 
     internal void Dismiss()
@@ -249,6 +256,8 @@ public partial class CardWindow : Window
         if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
         switch (e.Key)
         {
+            case Key.O: Requested?.Invoke(Card, CardAction.OpenPage); break;
+            case Key.H: Requested?.Invoke(Card, CardAction.Library); break;
             case Key.Tab when Host.HasStack:
                 Slide(new Vector(0, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 1 : -1));
                 break;
@@ -263,6 +272,7 @@ public partial class CardWindow : Window
     }
 
     private void OpenMenu(object sender, RoutedEventArgs e) => ShowMenu(null, false);
+    private void OpenInNotebook(object sender, RoutedEventArgs e) => Requested?.Invoke(Card, CardAction.OpenPage);
 
     private void RightClick(object sender, MouseButtonEventArgs e)
     {
@@ -292,6 +302,9 @@ public partial class CardWindow : Window
             Add("全选", "\uE8B3", editor.SelectAll);
             menu.Items.Add(new Separator());
         }
+        Add("在笔记本中打开", "\uE8A7", () => Requested?.Invoke(Card, CardAction.OpenPage));
+        Add("笔记本首页", "\uE80F", () => Requested?.Invoke(Card, CardAction.Library));
+        menu.Items.Add(new Separator());
         if (Host.HasStack)
         {
             Add($"下一张  ({Host.SelectedIndex + 1}/{Host.Count})", "\uE8AB", () => Slide(new Vector(0, -1)));
@@ -310,7 +323,8 @@ public partial class CardWindow : Window
         Add(Host.Pinned ? "取消置顶" : "始终置顶", Host.Pinned ? "\uE77A" : "\uE718", () => PinClick(this, new RoutedEventArgs()));
         menu.Items.Add(new Separator());
         Add(!Host.HasStack ? "隐藏卡片" : "隐藏整组", "\uED1A", () => Requested?.Invoke(Host, CardAction.Hide));
-        Add(!Host.HasStack ? "删除卡片" : "删除当前卡片", "\uE74D", () => Requested?.Invoke(Host, CardAction.Delete));
+        Add("从桌面移除", "\uE738", () => Requested?.Invoke(Card, CardAction.Unlink));
+        Add("将笔记移到回收站", "\uE74D", () => Requested?.Invoke(Host, CardAction.Delete));
         Add("最近删除", "\uE81C", () => Requested?.Invoke(Card, CardAction.RestoreDeleted));
         menu.IsOpen = true;
     }
