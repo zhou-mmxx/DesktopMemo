@@ -129,7 +129,31 @@ public partial class CardFace : UserControl
 
     private void TaskKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control &&
+            sender is TextBox { DataContext: Todo item })
+        {
+            e.Handled = true;
+            ShowTaskRemark(item);
+            return;
+        }
         if (e.Key == Key.Enter) { e.Handled = true; Draft.Focus(); }
+    }
+
+    private void TaskDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left) OpenTaskRemark(sender, e);
+    }
+
+    private void OpenTaskRemark(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: Todo item }) return;
+        e.Handled = true;
+        ShowTaskRemark(item);
+    }
+
+    internal void ShowTaskRemark(Todo item)
+    {
+        if (Card.Tasks.Contains(item)) ((App)Application.Current).OpenSeparate(Card)?.Document.OpenRemark(item);
     }
 
     private void OnTaskBlur(object sender, KeyboardFocusChangedEventArgs e)

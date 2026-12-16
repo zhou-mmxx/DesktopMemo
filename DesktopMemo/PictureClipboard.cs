@@ -25,7 +25,10 @@ internal static class PictureClipboard
         output.SetData("PNG", new MemoryStream(first.Bytes, false), false);
         if (text != first.Token)
         {
-            output.SetText(NotePicture.Placeholder.Replace(text, "[图片]"));
+            // When a resized picture alone is copied, other applications should
+            // receive an image instead of choosing a text "[图片]" fallback.
+            if (NotePicture.Placeholder.Match(text).Length != text.Length)
+                output.SetText(NotePicture.Placeholder.Replace(text, "[图片]"));
             using var stream = new MemoryStream();
             using var writer = new BinaryWriter(stream, Encoding.UTF8, true);
             var raw = Encoding.UTF8.GetBytes(text);
@@ -62,12 +65,13 @@ internal static class PictureClipboard
         text = Encoding.UTF8.GetString(ReadPart());
         int count = reader.ReadInt32();
         if (count <= 0 || count > 1024) return false;
+        var references = NotePicture.Placeholder.Matches(text).Select(m => m.Groups[1].Value).ToHashSet();
         for (int i = 0; i < count; i++)
         {
             byte[] bytes = ReadPart();
             string hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
             var picture = new NotePicture(hash, () => bytes);
-            if (!text.Contains(picture.Token, StringComparison.Ordinal)) return false;
+            if (!references.Remove(picture.Id)) return false;
             picture.Decode(192);
             images.Add(picture);
         }

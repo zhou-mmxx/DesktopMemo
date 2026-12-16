@@ -835,6 +835,7 @@ internal static partial class Program
                 ALTER TABLE cards DROP COLUMN source_list;
                 ALTER TABLE cards DROP COLUMN source_position;
                 DROP TABLE note_images;
+                ALTER TABLE todos DROP COLUMN remark;
                 UPDATE cards SET hidden=0,deleted=NULL;
                 PRAGMA user_version=0;
                 """;

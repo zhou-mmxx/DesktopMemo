@@ -24,6 +24,7 @@ public partial class NoteWindow : Window
         Sync();
         ContentRendered += (_, _) =>
         {
+            if (Document.IsKeyboardFocusWithin) return;
             if (page.IsList) Document.NewItem.Focus();
             else if (page.Title.Length == 0 && page.Body.Length == 0) Document.PageName.Focus();
             else Document.Body.Focus();
@@ -56,6 +57,7 @@ public partial class NoteWindow : Window
         {
             case Key.W: Close(); break;
             case Key.S: app.Flush(); break;
+            case Key.F: Document.ShowFind(); break;
             case Key.O: app.OpenNotebook(Page); break;
             case Key.H: app.OpenNotebook(); break;
             default: return;

@@ -67,6 +67,7 @@ internal static partial class Program
 
     private static void TestMediaAndTrash(App app, string directory)
     {
+        TestUpgradeFrom17();
         using var reader = new MemoStore(directory);
         var home = app.OpenNotebook();
         var note = app.CreatePage(false, app.DefaultBook);
@@ -105,6 +106,9 @@ internal static partial class Program
         Pump();
         Check(Descendants<PictureView>(home.Document.Blocks).Single().ActualHeight > 90, "Picture visible in Markdown preview");
         CaptureLibrary(home, "picture-preview");
+        Check(!home.Document.FormatBar.IsVisible && !home.Document.Formats.IsVisible &&
+            home.Document.ModeLabel.Text == "编辑" && home.Document.PageName.IsReadOnly,
+            "Reading mode removes the entire toolbar and protects the title");
         Click(home.Document.PreviewButton);
         app.SetDesktop(note,true);
         var card = app.Windows.OfType<CardWindow>().Single(w => w.Host == note);
@@ -113,6 +117,7 @@ internal static partial class Program
         Check(Descendants<PictureView>(card.Editor.NoteText).Any() && Descendants<PictureView>(floating.Document.Body).Any(),
             "Desktop and independent editor both show images");
         Snap(card, "picture-card",1.25);
+        TestPictureControls(app, reader, home, floating, note, photo, pair[1]);
         body.Select(first.Length+2, photo.Token.Length);
         Check(body.SelectedText == photo.Token, "Image selection spans one inline object");
         var copy = PictureClipboard.Create(body.SelectedText, note.Pictures);
@@ -240,6 +245,7 @@ internal static partial class Program
         var card = app.Windows.OfType<CardWindow>().Single(w => w.Host == list);
         var other = app.OpenSeparate(list)!;
         Pump(100);
+        TestRemarks(app, reader, home, list, other, card);
         void Remove(ItemsControl rows,string label)
         {
             Click(Descendants<Button>(rows).Single(b => b.DataContext is Todo t && t.Text == label));
@@ -256,8 +262,8 @@ internal static partial class Program
         Check(list.Tasks.Single().Text == labels[3] && middle.SourcePosition == 2 && first.SourcePosition == 0,
             "Desktop and floating window trash individual tasks with their original positions");
         var archived = reader.Load().Where(p => p.SourceListId == list.Id).OrderBy(p => p.SourcePosition).ToList();
-        Check(archived.Count == 3 && archived.All(p => p.Deleted.HasValue) && archived[1].Tasks.Single().Done,
-            "Removed items survive reopening, including completion state");
+        Check(archived.Count == 3 && archived.All(p => p.Deleted.HasValue) && archived[1].Tasks.Single().Done &&
+            archived[1].Tasks.Single().Remark == Directions, "Removed items survive reopening, including state and remarks");
         home.Navigate(Shelf.Trash);
         home.Search.Text = list.Title;
         Pump(240);
@@ -271,7 +277,7 @@ internal static partial class Program
         app.RestorePage(middle);
         app.RestorePage(done);
         Check(list.Tasks.Select(t => t.Text).SequenceEqual(labels.Prepend("检查天气")) && list.Tasks[2].Done &&
-              app.LastRemoval(list) == null, "Restore out of order without duplication and preserve completion");
+              list.Tasks[2].Remark == Directions && app.LastRemoval(list) == null, "Restore out of order, preserving completion and remarks");
         Check(!reader.Load().Any(p => p.SourceListId == list.Id) && reader.Load().Single(p => p.Id == list.Id).Tasks.Count == 5,
             "Restore consumes archive entries in the database");
         app.TrashTodo(list,list.Tasks[1]);
@@ -288,7 +294,7 @@ internal static partial class Program
         app.TrashPage(list);
         Check(app.PurgeTrash([list], out _), "Original list can be permanently deleted");
         app.RestorePage(orphan);
-        Check(!orphan.IsRemovedTask && orphan.IsList && !orphan.OnDesktop && orphan.Tasks.Single().Done &&
+        Check(!orphan.IsRemovedTask && orphan.IsList && !orphan.OnDesktop && orphan.Tasks.Single().Done && orphan.Tasks.Single().Remark == Directions &&
               reader.Load().Single(p => p.Id == orphan.Id).Deleted == null, "Orphaned task restores into a new notebook list");
         app.TrashTodo(orphan,orphan.Tasks.Single());
         Check(app.LastRemoval(orphan) != null, "Removing the last task still creates a trash entry");

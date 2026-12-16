@@ -107,6 +107,14 @@ public partial class NotebookWindow : Window
         Document.Visibility = Visibility.Visible;
         Document.LoadPage(page);
         RefreshLibrary();
+        if (MatchingRemark(page) is { } item) Document.OpenRemark(item);
+    }
+
+    private Todo? MatchingRemark(Memo page)
+    {
+        string term = Search.Text.Trim();
+        if (!page.IsList || term.Length == 0 || page.Deleted != null) return null;
+        return page.Tasks.FirstOrDefault(t => t.Remark.Contains(term, StringComparison.CurrentCultureIgnoreCase));
     }
 
     internal void ShowDocumentStatus()
@@ -153,7 +161,7 @@ public partial class NotebookWindow : Window
             bool Has(string s) => s.Contains(query, StringComparison.CurrentCultureIgnoreCase);
             items = items.Where(p => Has(p.PageTitle) || Has(p.PlainBody) || Has(p.Draft) || Has(p.BookName)
                 || p.IsRemovedTask && Has(app.SourceName(p))
-                || p.Tasks.Any(t => Has(t.Text)));
+                || p.Tasks.Any(t => Has(t.Text) || Has(t.Remark)));
         }
         else items = shelf switch
         {
@@ -421,6 +429,8 @@ public partial class NotebookWindow : Window
         }
         if (e.Key == Key.Escape)
         {
+            if (Document.CloseFind()) { e.Handled = true; return; }
+            if (Document.CloseFocusedRemark()) { e.Handled = true; return; }
             if (Current != null) ReturnToShelf();
             else if (Search.Text.Length > 0) Search.Clear();
             else return;
@@ -431,8 +441,10 @@ public partial class NotebookWindow : Window
         switch (e.Key)
         {
             case Key.N: Create(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)); break;
+            case Key.F when Current != null: Document.ShowFind(); break;
             case Key.K:
             case Key.F:
+                Document.CloseFind(false);
                 if (SideWidth.Width.Value == 0) ToggleSidebar(this, e);
                 Search.Focus(); Search.SelectAll(); break;
             case Key.S: app.Flush(); break;

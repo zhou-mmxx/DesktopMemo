@@ -35,7 +35,8 @@ public partial class NotebookWindow
             pointer = false;
             CancelPendingOpen();
             e.Handled = true;
-            app.OpenSeparate(page);
+                var editor = app.OpenSeparate(page);
+                if (MatchingRemark(page) is { } item) editor?.Document.OpenRemark(item);
         };
         button.Click += (_, _) =>
         {
@@ -206,6 +207,13 @@ public partial class NotebookWindow
                 hint.Margin = new Thickness(0,6,0,0);
                 summary.Children.Add(hint);
             }
+        }
+        else if (MatchingRemark(page) is { } matched)
+        {
+            if (!compact) summary.Children.Add(Label(matched.Text, 13.5, "TextSecond"));
+            var line = Label("备注 · " + matched.RemarkPreview, compact ? 12 : 13, "SoftText");
+            line.Margin = new Thickness(0, compact ? 0 : 5, 0, 0);
+            summary.Children.Add(line);
         }
         else if (!page.IsList || compact || page.Tasks.Count == 0)
         {

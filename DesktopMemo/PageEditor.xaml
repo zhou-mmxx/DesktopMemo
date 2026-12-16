@@ -14,14 +14,42 @@
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="Focusable" Value="False"/>
       </Style>
+      <Style x:Key="RemarkSwitch" TargetType="ToggleButton">
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="Width" Value="32"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Foreground" Value="{DynamicResource MutedText}"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ToggleButton">
+              <Border x:Name="Plate" Background="Transparent" CornerRadius="7">
+                <Path Width="16" Height="16" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.25"
+                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      Data="M3,1.5 H13 Q15,1.5 15,3.5 V10 Q15,12 13,12 H8 L4,15 V12 H3 Q1,12 1,10 V3.5 Q1,1.5 3,1.5 Z M4.5,5.3 H11.5 M4.5,8.2 H9.5"/>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="Plate" Property="Background" Value="{DynamicResource HoverWash}"/>
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter Property="Foreground" Value="{DynamicResource NoteIcon}"/>
+                  <Setter TargetName="Plate" Property="Background" Value="{DynamicResource NoteTint}"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
     </ResourceDictionary>
   </UserControl.Resources>
   <Grid Margin="34,3,34,0">
     <Grid.RowDefinitions>
       <RowDefinition Height="48"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/>
     </Grid.RowDefinitions>
-    <DockPanel VerticalAlignment="Center">
+    <DockPanel x:Name="TopTools" VerticalAlignment="Center">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="FindButton" Style="{StaticResource SmallIcon}" Content="&#xE721;" Click="FindClick"
+                ToolTip="在当前页查找（Ctrl+F）" AutomationProperties.Name="在当前页查找" Margin="0,0,3,0"/>
         <Button x:Name="OpenWindow" Style="{StaticResource SmallIcon}" Content="&#xE8A7;" Click="OpenWindowClick"
                 ToolTip="在独立窗口打开（Ctrl+Shift+O）" AutomationProperties.Name="在独立窗口打开"
                 FontSize="16" Margin="0,0,4,0"/>
@@ -38,28 +66,53 @@
       <Button x:Name="ChooseBook" Click="SelectBook" ToolTip="移到其他笔记本" Padding="8,6" HorizontalAlignment="Left">
         <StackPanel Orientation="Horizontal">
           <TextBlock Text="&#xE82D;" FontFamily="{StaticResource Icons}" Foreground="{DynamicResource NoteIcon}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-          <TextBlock x:Name="BookLabel" MaxWidth="202" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ControlText}" FontSize="13"/>
+          <TextBlock x:Name="BookLabel" MaxWidth="160" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ControlText}" FontSize="13"/>
           <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Icons}" Foreground="{DynamicResource ControlText}" Margin="9,0,0,0" FontSize="10" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
     </DockPanel>
-    <StackPanel Grid.Row="1" Margin="24,27,24,20">
-      <StackPanel Orientation="Horizontal" Margin="2,0,0,12">
+    <Border x:Name="FindBar" Visibility="Collapsed" Background="{DynamicResource InputSurface}" Margin="6,4"
+            BorderThickness="1" BorderBrush="{DynamicResource PanelOutline}" CornerRadius="8" Padding="11,0,4,0">
+      <DockPanel VerticalAlignment="Center">
+        <TextBlock Text="&#xE721;" FontFamily="{StaticResource Icons}" Foreground="{DynamicResource SoftText}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <TextBlock x:Name="MatchCount" FontSize="12" Foreground="{DynamicResource ControlText}" Margin="6,0,10,0" VerticalAlignment="Center"/>
+          <Button x:Name="Earlier" Style="{StaticResource SmallIcon}" FontSize="12" Content="&#xE70E;" Click="FindPrevious" ToolTip="上一处（Shift+Enter）" AutomationProperties.Name="上一处"/>
+          <Button x:Name="Later" Style="{StaticResource SmallIcon}" FontSize="12" Content="&#xE70D;" Click="FindNext" ToolTip="下一处（Enter）" AutomationProperties.Name="下一处"/>
+          <Border Width="1" Height="14" Background="{DynamicResource PanelOutline}" Margin="5,0"/>
+          <Button Style="{StaticResource SmallIcon}" FontSize="12" Content="&#xE711;" Click="FindClose" ToolTip="关闭查找（Esc）" AutomationProperties.Name="关闭查找"/>
+        </StackPanel>
+        <TextBox x:Name="FindText" VerticalContentAlignment="Center" FontSize="14" Foreground="{DynamicResource BodyText}"
+                 Tag="在当前页查找" TextChanged="FindChanged" AutomationProperties.Name="页内查找内容"/>
+      </DockPanel>
+    </Border>
+    <StackPanel Grid.Row="1" Margin="24,18,24,17">
+      <DockPanel Margin="2,0,0,10">
+        <Button DockPanel.Dock="Right" x:Name="PreviewButton" Style="{StaticResource PlainAction}" Click="TogglePreview"
+                VerticalAlignment="Center" Padding="13,5" FontSize="13" ToolTip="编辑与预览（Ctrl+E）">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="ModeIcon" FontFamily="{StaticResource Icons}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+            <TextBlock x:Name="ModeLabel" Text="预览"/>
+          </StackPanel>
+        </Button>
+        <Button DockPanel.Dock="Right" x:Name="FilterTasks" Click="FilterClick" Visibility="Collapsed"
+                Padding="9,5" FontSize="12" Foreground="{DynamicResource ControlText}" Content="隐藏已完成"/>
         <Border x:Name="KindChip" CornerRadius="7" Padding="9,4">
           <StackPanel Orientation="Horizontal">
             <TextBlock x:Name="KindIcon" FontFamily="{StaticResource Icons}" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <TextBlock x:Name="KindText" FontSize="12" FontWeight="SemiBold"/>
           </StackPanel>
         </Border>
-        <TextBlock x:Name="Progress" Foreground="{DynamicResource SoftText}" VerticalAlignment="Center" Margin="13,0,0,0" FontSize="13"/>
-      </StackPanel>
+        <TextBlock x:Name="Progress" Foreground="{DynamicResource SoftText}" TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" Margin="13,0,0,0" FontSize="13"/>
+      </DockPanel>
       <TextBox x:Name="PageName" MaxLength="150" Foreground="{DynamicResource TextMain}" Tag="无标题笔记" FontSize="32"
                FontWeight="Bold" TextChanged="NameChanged" PreviewKeyDown="TitleKey" AutomationProperties.Name="笔记标题"/>
     </StackPanel>
     <Border x:Name="FormatBar" Grid.Row="2" Background="{DynamicResource ToolbarSurface}" CornerRadius="8" Margin="24,1,24,18" Padding="5">
       <DockPanel>
-        <Button DockPanel.Dock="Right" x:Name="PreviewButton" Style="{StaticResource PlainAction}" Click="TogglePreview"
-                VerticalAlignment="Center" Padding="12,4" FontSize="13" Content="预览" ToolTip="编辑与预览（Ctrl+E）"/>
+        <Button x:Name="MoreFormats" DockPanel.Dock="Right" VerticalAlignment="Center" Padding="9,4" Click="MoreFormatsClick"
+                Content="/  更多" FontSize="12" Foreground="{DynamicResource SoftText}" ToolTip="在行首输入 / 打开插入菜单"/>
         <StackPanel x:Name="Formats" Orientation="Horizontal">
           <Button Tag="h1" Content="H1" Style="{StaticResource Format}" FontWeight="SemiBold" Click="FormatClick" ToolTip="一级标题"/>
           <Button Tag="h2" Content="H2" Style="{StaticResource Format}" FontWeight="SemiBold" Click="FormatClick" ToolTip="二级标题"/>
@@ -90,7 +143,7 @@
       <StackPanel x:Name="Blocks"/>
     </ScrollViewer>
     <Grid x:Name="TaskArea" Grid.Row="2" Grid.RowSpan="2" Margin="24,0,24,12" Visibility="Collapsed">
-      <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition Height="35"/><RowDefinition/></Grid.RowDefinitions>
       <Border Background="{DynamicResource InputSurface}" CornerRadius="9" Padding="12,7,7,7" Margin="0,0,0,5">
         <DockPanel>
           <Button DockPanel.Dock="Right" Content="添加" Style="{StaticResource AccentAction}" Padding="14,4"
@@ -99,22 +152,69 @@
                    TextChanged="DraftChanged" Tag="输入待办事项，按回车添加" PreviewKeyDown="NewItemKey" AutomationProperties.Name="新待办"/>
         </DockPanel>
       </Border>
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <DockPanel Grid.Row="1" Margin="2,0,4,2" VerticalAlignment="Center">
+        <TextBlock DockPanel.Dock="Right" FontSize="12" Text="双击待办添加备注" Foreground="{DynamicResource SoftText}"/>
+        <TextBlock x:Name="TaskCount" FontSize="12" Foreground="{DynamicResource ControlText}" Margin="0,0,12,0"/>
+        <Border Height="4" Width="96" HorizontalAlignment="Left" CornerRadius="2" Background="{DynamicResource PanelOutline}">
+          <Border x:Name="TaskFill" HorizontalAlignment="Left" CornerRadius="2" Background="{DynamicResource Good}"/>
+        </Border>
+      </DockPanel>
+      <TextBlock Grid.Row="2" x:Name="TaskEmpty" Foreground="{DynamicResource SoftText}" HorizontalAlignment="Center"
+                 Margin="0,20,0,0" Text="在上方添加第一条待办" FontSize="13" Visibility="Collapsed"/>
+      <ScrollViewer Grid.Row="2" x:Name="TaskScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <ItemsControl x:Name="TaskRows">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource FineLine}" Padding="0,9">
-                <DockPanel>
-                  <CheckBox DockPanel.Dock="Left" VerticalAlignment="Top" x:Name="Done" Style="{StaticResource TaskCheck}"
+              <Border x:Name="TaskRow" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource FineLine}" Padding="0,8">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30"/><ColumnDefinition/><ColumnDefinition Width="34"/><ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <CheckBox VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,2,0,0" x:Name="Done" Style="{StaticResource TaskCheck}"
                             IsChecked="{Binding Done, Mode=TwoWay}" Click="DoneClick" AutomationProperties.Name="{Binding Text}"/>
-                  <Button DockPanel.Dock="Right" Style="{StaticResource SmallIcon}" Content="&#xE711;" VerticalAlignment="Top"
+                  <Button Grid.Column="3" Style="{StaticResource SmallIcon}" Content="&#xE711;" VerticalAlignment="Top"
                           Click="RemoveTask" FontSize="12" ToolTip="移到回收站" AutomationProperties.Name="移除待办"/>
-                  <TextBox x:Name="Description" Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                           TextWrapping="Wrap" FontSize="16" Foreground="{DynamicResource BodyText}" Margin="8,0,10,0" VerticalContentAlignment="Center"
+                  <ToggleButton x:Name="RemarkToggle" Grid.Column="2" Style="{StaticResource RemarkSwitch}" VerticalAlignment="Top"
+                                Click="RemarkClick" ToolTip="展开或收起备注（Ctrl+Enter）" AutomationProperties.Name="待办备注"/>
+                  <TextBox x:Name="Description" Grid.Column="1" Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           TextWrapping="Wrap" FontSize="16" Foreground="{DynamicResource BodyText}" Margin="1,0,10,0" VerticalContentAlignment="Center"
+                           PreviewMouseDoubleClick="TaskDoubleClick"
                            TextChanged="ItemChanged" PreviewKeyDown="ItemKey" LostKeyboardFocus="FinishItem" AutomationProperties.Name="待办内容"/>
-                </DockPanel>
+                  <TextBlock x:Name="RemarkLine" Grid.Column="1" Grid.Row="1" Text="{Binding RemarkPreview}" TextTrimming="CharacterEllipsis"
+                             Cursor="Hand" Foreground="{DynamicResource SoftText}" FontSize="13" Margin="2,2,12,3"
+                             PreviewMouseLeftButtonDown="RemarkLineClick" ToolTip="点击编辑备注"/>
+                  <Border Grid.Column="1" Grid.ColumnSpan="3" Grid.Row="1" x:Name="RemarkPanel" Visibility="Collapsed"
+                          Background="{DynamicResource InputSurface}" CornerRadius="8" Padding="13,9,13,11" Margin="0,6,0,4">
+                    <StackPanel>
+                      <DockPanel Margin="0,0,0,7">
+                        <TextBlock DockPanel.Dock="Right" Text="Ctrl+Enter 收起" Foreground="{DynamicResource SoftText}" FontSize="12"/>
+                        <TextBlock Text="备注" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ControlText}"/>
+                      </DockPanel>
+                      <TextBox x:Name="RemarkBox" Text="{Binding Remark, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                               Tag="写下补充信息、地址或步骤…" Foreground="{DynamicResource BodyText}" TextWrapping="Wrap"
+                               AcceptsReturn="True" MinHeight="48" MaxHeight="165" VerticalScrollBarVisibility="Auto"
+                               VerticalContentAlignment="Top" FontSize="14" TextChanged="RemarkChanged" PreviewKeyDown="RemarkKey"
+                               AutomationProperties.Name="备注内容"/>
+                    </StackPanel>
+                  </Border>
+                </Grid>
               </Border>
               <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding RemarkPreview}" Value="">
+                  <Setter TargetName="RemarkLine" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <Trigger SourceName="RemarkToggle" Property="IsChecked" Value="True">
+                  <Setter TargetName="RemarkLine" Property="Visibility" Value="Collapsed"/>
+                  <Setter TargetName="RemarkPanel" Property="Visibility" Value="Visible"/>
+                </Trigger>
+                <MultiDataTrigger>
+                  <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding Done}" Value="True"/>
+                    <Condition Binding="{Binding OpenTasksOnly, RelativeSource={RelativeSource AncestorType=local:PageEditor}}" Value="True"/>
+                  </MultiDataTrigger.Conditions>
+                  <Setter TargetName="TaskRow" Property="Visibility" Value="Collapsed"/>
+                </MultiDataTrigger>
                 <Trigger SourceName="Done" Property="IsChecked" Value="True">
                   <Setter TargetName="Description" Property="Foreground" Value="{DynamicResource Completed}"/>
                   <Setter TargetName="Description" Property="TextDecorations" Value="Strikethrough"/>

@@ -7,6 +7,7 @@ namespace DesktopMemo;
 internal sealed class Todo : INotifyPropertyChanged
 {
     private string text = "";
+    private string remark = "";
     private bool done;
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Text
@@ -19,6 +20,20 @@ internal sealed class Todo : INotifyPropertyChanged
         get => done;
         set { if (done == value) return; done = value; PropertyChanged?.Invoke(this, new(nameof(Done))); }
     }
+
+    public string Remark
+    {
+        get => remark;
+        set
+        {
+            if (remark == value) return;
+            remark = value;
+            PropertyChanged?.Invoke(this, new(nameof(Remark)));
+            PropertyChanged?.Invoke(this, new(nameof(RemarkPreview)));
+        }
+    }
+    public string RemarkPreview => remark.Trim().ReplaceLineEndings("  ");
+    internal Todo Copy() => new() { Text = Text, Done = Done, Remark = Remark };
 }
 
 internal sealed partial class Memo
@@ -200,6 +215,18 @@ internal sealed partial class MemoStore : IDisposable
                     """;
                 command.ExecuteNonQuery();
                 tx.Commit();
+                command.Transaction = null;
+            }
+            if (version <= 5)
+            {
+                using var tx = db.BeginTransaction();
+                command.Transaction = tx;
+                command.CommandText = """
+                    ALTER TABLE todos ADD COLUMN remark TEXT NOT NULL DEFAULT '';
+                    PRAGMA user_version=6;
+                    """;
+                command.ExecuteNonQuery();
+                tx.Commit();
             }
         }
         catch { db.Dispose(); throw; }
@@ -253,10 +280,11 @@ internal sealed partial class MemoStore : IDisposable
             host.MembershipChanged = false;
         }
         LoadPictures(cards);
-        read.CommandText = "SELECT card,text,done FROM todos ORDER BY card,position";
+        read.CommandText = "SELECT card,text,done,remark FROM todos ORDER BY card,position";
         using var tasks = read.ExecuteReader();
         while (tasks.Read())
-            cards[tasks.GetString(0)].Tasks.Add(new Todo { Text = tasks.GetString(1), Done = tasks.GetBoolean(2) });
+            cards[tasks.GetString(0)].Tasks.Add(new Todo
+                { Text = tasks.GetString(1), Done = tasks.GetBoolean(2), Remark = tasks.GetString(3) });
         return cards.Values.ToList();
     }
 
@@ -380,11 +408,12 @@ internal sealed partial class MemoStore : IDisposable
             """;
         using var insert = db.CreateCommand();
         insert.Transaction = tx;
-        insert.CommandText = "INSERT INTO todos(card,position,text,done) VALUES ($id,$position,$text,$done)";
+        insert.CommandText = "INSERT INTO todos(card,position,text,done,remark) VALUES ($id,$position,$text,$done,$remark)";
         var id = insert.Parameters.Add("$id", SqliteType.Text);
         var position = insert.Parameters.Add("$position", SqliteType.Integer);
         var text = insert.Parameters.Add("$text", SqliteType.Text);
         var done = insert.Parameters.Add("$done", SqliteType.Integer);
+        var remark = insert.Parameters.Add("$remark", SqliteType.Text);
         var updated = new List<Memo>();
         var pictureChanges = new List<Action>();
         using var membership = db.CreateCommand();
@@ -438,6 +467,7 @@ internal sealed partial class MemoStore : IDisposable
                 position.Value = i;
                 text.Value = card.Tasks[i].Text;
                 done.Value = card.Tasks[i].Done;
+                remark.Value = card.Tasks[i].Remark;
                 insert.ExecuteNonQuery();
             }
         }

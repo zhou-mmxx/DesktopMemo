@@ -103,15 +103,15 @@ public sealed class NoteBodyBox : RichTextBox
                         yield return new Part(line.ElementStart, line.ElementEnd, Break);
                         next = line.ElementEnd;
                         break;
-                    case InlineUIContainer { Tag: NotePicture photo, Child: Grid grid } inline:
+                    case InlineUIContainer { Tag: PicturePlacement placement, Child: Grid grid } inline:
                         // WPF may replace a custom visual with an empty Grid on undo.
                         if (grid.Children.Count != 1 || grid.Children[0] is not NoteImageHost { Child: not null })
                         {
                             grid.Children.Clear();
-                            AttachView(grid, inline, photo);
+                            AttachView(grid, inline, placement);
                         }
-                        page?.Pictures.TryAdd(photo.Id, photo);
-                        yield return new Part(inline.ElementStart, inline.ElementEnd, photo.Token);
+                        page?.Pictures.TryAdd(placement.Photo.Id, placement.Photo);
+                        yield return new Part(inline.ElementStart, inline.ElementEnd, placement.Token);
                         next = inline.ElementEnd;
                         break;
                 }
@@ -140,7 +140,7 @@ public sealed class NoteBodyBox : RichTextBox
                 foreach (var line in value.ReplaceLineEndings("\n").Split('\n'))
                 {
                     var paragraph = new Paragraph { Margin = new Thickness(0) };
-                    foreach (var (text, picture) in Split(line))
+                    foreach (var (text, picture) in PicturePlacement.Split(line, page))
                     {
                         if (picture == null) paragraph.Inlines.Add(new Run(text));
                         else paragraph.Inlines.Add(MakeInline(picture));
@@ -151,19 +151,6 @@ public sealed class NoteBodyBox : RichTextBox
             }
             IsUndoEnabled = true;
         }
-    }
-
-    private IEnumerable<(string Text, NotePicture? Photo)> Split(string value)
-    {
-        int index = 0;
-        foreach (System.Text.RegularExpressions.Match m in NotePicture.Placeholder.Matches(value))
-        {
-            if (page == null || !page.Pictures.TryGetValue(m.Groups[1].Value, out var image)) continue;
-            if (m.Index > index) yield return (value[index..m.Index], null);
-            yield return ("", image);
-            index = m.Index + m.Length;
-        }
-        if (index < value.Length) yield return (value[index..], null);
     }
 
     private int Offset(TextPointer point)
@@ -212,7 +199,7 @@ public sealed class NoteBodyBox : RichTextBox
         return point == null ? -1 : Offset(point);
     }
 
-    private InlineUIContainer MakeInline(NotePicture picture, TextPointer? at = null)
+    private InlineUIContainer MakeInline(PicturePlacement picture, TextPointer? at = null)
     {
         var host = new Grid();
         var container = at == null ? new InlineUIContainer(host) : new InlineUIContainer(host, at);
@@ -222,9 +209,12 @@ public sealed class NoteBodyBox : RichTextBox
         return container;
     }
 
-    private void AttachView(Grid grid, InlineUIContainer container, NotePicture picture)
+    private void AttachView(Grid grid, InlineUIContainer container, PicturePlacement picture)
     {
         var element = new PictureView(picture, this, FontSize < 16 ? 190 : 430);
+        element.Gallery = () => Gallery(Images().IndexOf(container));
+        if (FontSize >= 16)
+            element.ResizePicture = width => ResizePicture(container, width);
         var host = new NoteImageHost();
         host.Attach(element);
         grid.Children.Add(host);
@@ -240,12 +230,34 @@ public sealed class NoteBodyBox : RichTextBox
         };
     }
 
+    private List<InlineUIContainer> Images() => Parts()
+        .Where(p => !p.Plain && p.Value != Break)
+        .Select(p => p.Start.GetAdjacentElement(LogicalDirection.Forward))
+        .OfType<InlineUIContainer>().ToList();
+
+    internal (List<NotePicture> Photos, int Index) Gallery(int index) =>
+        (Images().Select(i => ((PicturePlacement)i.Tag).Photo).ToList(), index);
+
+    internal void ResizeAt(int index, int width)
+    {
+        if (Images().ElementAtOrDefault(index) is { } container) ResizePicture(container, width);
+    }
+
+    private void ResizePicture(InlineUIContainer container, int width)
+    {
+        if (container.Tag is not PicturePlacement placement || container.Parent == null || placement.Width == width) return;
+        var oldOffset = VerticalOffset;
+        Selection.Select(container.ElementStart, container.ElementEnd);
+        Replace((placement with { Width = width }).Token);
+        if (IsVisible) ScrollToVerticalOffset(oldOffset);
+    }
+
     private void Replace(string value)
     {
         using (DeclareChangeBlock())
         {
             Selection.Text = "";
-            foreach (var (text, picture) in Split(value))
+            foreach (var (text, picture) in PicturePlacement.Split(value, page))
             {
                 if (picture == null)
                 {

@@ -36,7 +36,7 @@ public partial class App
             IsList = true, Title = list.PageTitle, OnDesktop = false, Book = list.Book,
             SourceListId = list.Id, SourcePosition = slot, Deleted = now, Updated = now
         };
-        entry.Tasks.Add(new Todo { Text = item.Text, Done = item.Done });
+        entry.Tasks.Add(item.Copy());
         list.Tasks.RemoveAt(index);
         cards.Add(entry);
         dirty.Add(entry);
@@ -66,7 +66,7 @@ public partial class App
         var item = entry.Tasks.Single();
         bool restoreList = list.Deleted.HasValue;
         list.Deleted = null;
-        list.Tasks.Insert(target, new Todo { Text = item.Text, Done = item.Done });
+        list.Tasks.Insert(target, item.Copy());
         cards.Remove(entry);
         dirty.Remove(entry);
         restoredItems.Add(entry.Id);

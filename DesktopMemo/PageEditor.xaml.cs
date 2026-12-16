@@ -19,11 +19,13 @@ public partial class PageEditor : UserControl
 
     internal void ClearPage()
     {
+        CloseFind(false);
         updating = true;
         Page = null;
         Body.BindPage(null);
         TaskRows.ItemsSource = null;
         Blocks.Children.Clear();
+        paragraphs.Clear();
         updating = false;
     }
 
@@ -44,7 +46,8 @@ public partial class PageEditor : UserControl
         KindIcon.Text = page.IsList ? "\uE73A" : "\uE8A5";
         KindText.Text = page.IsList ? "待办清单" : "笔记";
         TaskArea.Visibility = page.IsList ? Visibility.Visible : Visibility.Collapsed;
-        FormatBar.Visibility = page.IsList ? Visibility.Collapsed : Visibility.Visible;
+        OpenTasksOnly = false;
+        TaskScroller.ScrollToHome();
         TaskRows.ItemsSource = page.IsList ? page.Tasks : null;
         SyncContent();
         foreach (var field in new[] { PageName, NewItem })
@@ -81,6 +84,7 @@ public partial class PageEditor : UserControl
             Progress.Text = page.OnDesktop ? page.Owner.Hidden ? "桌面卡片已隐藏" :
                 page.Owner.HasStack ? $"桌面叠放 · 第 {page.Owner.IndexOf(page) + 1} 张，共 {page.Owner.Count} 张" :
                 "已放到桌面" : "";
+            RefreshTaskStatus();
         }
         finally { updating = false; }
     }
@@ -96,11 +100,12 @@ public partial class PageEditor : UserControl
     {
         if (updating || Page == null || Body.Text == Page.Body) return;
         Page.Body = Body.Text;
+        if (preview) RenderBlocks();
         app.EditPage(Page);
     }
     private void TitleKey(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Page == null) return;
+        if (e.Key != Key.Enter || Page == null || preview) return;
         if (Page.IsList) NewItem.Focus();
         else { preview = false; ShowMode(); Body.Focus(); }
         e.Handled = true;
@@ -134,6 +139,7 @@ public partial class PageEditor : UserControl
             NewItem.IsUndoEnabled = false;
             NewItem.IsUndoEnabled = true;
             app.EditPage(Page, true);
+            TaskScroller.ScrollToHome();
         }
         NewItem.Focus();
     }
@@ -156,6 +162,11 @@ public partial class PageEditor : UserControl
     {
         if (e.Key != Key.Enter) return;
         e.Handled = true;
+        if (Keyboard.Modifiers == ModifierKeys.Control && sender is TextBox { DataContext: Todo item })
+        {
+            OpenRemark(item);
+            return;
+        }
         NewItem.Focus();
     }
     private void DoneClick(object sender, RoutedEventArgs e)
@@ -172,6 +183,13 @@ public partial class PageEditor : UserControl
 
     private void PageKey(object sender, KeyEventArgs e)
     {
+        if (FindBar.IsVisible && e.Key == Key.Escape) { e.Handled = CloseFind(); return; }
+        if (FindBar.IsVisible && (e.Key == Key.F3 || e.Key == Key.Enter && FindText.IsKeyboardFocused))
+        {
+            FindMatch(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
+            e.Handled = true;
+            return;
+        }
         if (Page is { IsList: false } && !preview && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.I)
         {
             e.Handled = true;
@@ -188,18 +206,36 @@ public partial class PageEditor : UserControl
     }
     private void TogglePreview(object sender, RoutedEventArgs e)
     {
+        if (Page is not { IsList: false } note) return;
+        CloseFind(false);
+        double distance = preview ? Reader.ScrollableHeight : Body.ExtentHeight - Body.ViewportHeight;
+        double offset = preview ? Reader.VerticalOffset : Body.VerticalOffset;
+        double fraction = distance > 0 ? Math.Clamp(offset / distance, 0, 1) : 0;
         preview = !preview;
         ShowMode();
-        if (!preview) Body.Focus();
+        if (preview) Reader.Focus();
+        else Body.Focus();
+        bool reading = preview;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (Page != note || reading != preview) return;
+            if (reading) Reader.ScrollToVerticalOffset(fraction * Reader.ScrollableHeight);
+            else Body.ScrollToVerticalOffset(fraction * Math.Max(0, Body.ExtentHeight - Body.ViewportHeight));
+        }, DispatcherPriority.Loaded);
     }
     private void ShowMode()
     {
         bool isNote = Page?.IsList == false;
-        Formats.IsEnabled = !preview;
-        PreviewButton.Content = preview ? "编辑" : "预览";
+        FormatBar.Visibility = isNote && !preview ? Visibility.Visible : Visibility.Collapsed;
+        PreviewButton.Visibility = isNote ? Visibility.Visible : Visibility.Collapsed;
+        PageName.IsReadOnly = preview;
+        ModeLabel.Text = preview ? "编辑" : "预览";
+        ModeIcon.Text = preview ? "\uE70F" : "\uE890";
+        System.Windows.Automation.AutomationProperties.SetName(PreviewButton, ModeLabel.Text);
         Body.Visibility = isNote && !preview ? Visibility.Visible : Visibility.Collapsed;
         Reader.Visibility = isNote && preview ? Visibility.Visible : Visibility.Collapsed;
-        if (preview) { RenderBlocks(); Reader.ScrollToHome(); }
+        if (preview) RenderBlocks();
+        else { Blocks.Children.Clear(); paragraphs.Clear(); }
     }
 
     private static readonly Dictionary<string, string> Prefixes = new()
@@ -237,11 +273,19 @@ public partial class PageEditor : UserControl
     {
         if (e.Text != "/" || Body.SelectionLength > 0 || CurrentLinePrefix().Length != 0) return;
         e.Handled = true;
-        var menu = NotebookWindow.MenuFor(Body);
-        var caret = Body.GetRectFromCharacterIndex(Body.CaretIndex);
-        if (caret.IsEmpty) caret = new Rect(0,0,1,25);
-        menu.Placement = PlacementMode.RelativePoint;
-        menu.PlacementRectangle = new Rect(caret.Left, caret.Bottom + 2, 1, 1);
+        FormatMenu(Body);
+    }
+    private void MoreFormatsClick(object sender, RoutedEventArgs e) => FormatMenu(MoreFormats);
+    private void FormatMenu(FrameworkElement anchor)
+    {
+        var menu = NotebookWindow.MenuFor(anchor);
+        if (anchor == Body)
+        {
+            var caret = Body.GetRectFromCharacterIndex(Body.CaretIndex);
+            if (caret.IsEmpty) caret = new Rect(0,0,1,25);
+            menu.Placement = PlacementMode.RelativePoint;
+            menu.PlacementRectangle = new Rect(caret.Left, caret.Bottom + 2, 1, 1);
+        }
         foreach (var (label, key, icon) in new[] { ("一级标题", "h1", "\uE8D2"), ("二级标题", "h2", "\uE8D2"),
                  ("项目列表", "bullets", "\uE8FD"), ("复选框", "task", "\uE73A"), ("引用", "quote", "\uE8F2"),
                  ("图片", "image", "\uEB9F"), ("分隔线", "line", "\uE738"), ("插入斜杠 /", "slash", "\uE8AC") })
@@ -285,6 +329,7 @@ public partial class PageEditor : UserControl
     // Only render the supported plain-text markup. Never load HTML, XAML or remote resources.
     private void RenderBlocks()
     {
+        paragraphs.Clear();
         Blocks.Children.Clear();
         if (Page == null) return;
         if (Page.Body.Length == 0)
@@ -295,6 +340,7 @@ public partial class PageEditor : UserControl
             return;
         }
         var lines = Page.Body.ReplaceLineEndings("\n").Split('\n');
+        int imageNumber = 0;
         for (int i = 0; i < lines.Length; i++)
         {
             string source = lines[i];
@@ -314,13 +360,19 @@ public partial class PageEditor : UserControl
                 Margin = new Thickness(0, prefix.StartsWith('#') ? 9 : 1, 0, 3)
             };
             block.SetResourceReference(TextBlock.ForegroundProperty, "BodyText");
+            paragraphs.Add(block);
             if (prefix == "- ") block.Inlines.Add(new Run("•   "));
-            foreach (var span in Regex.Split(source[prefix.Length..], @"(!\[图片\]\(memo-image:[a-f0-9]{64}\))"))
+            foreach (var (span, placement) in PicturePlacement.Split(source[prefix.Length..], Page))
             {
-                var token = NotePicture.Placeholder.Match(span);
-                if (token.Success && Page.Pictures.TryGetValue(token.Groups[1].Value, out var image))
+                if (placement != null)
                 {
-                    block.Inlines.Add(new InlineUIContainer(new PictureView(image, Reader, 490)));
+                    int index = imageNumber++;
+                    var picture = new PictureView(placement, Reader, 490)
+                    {
+                        ResizePicture = width => Body.ResizeAt(index, width),
+                        Gallery = () => Body.Gallery(index)
+                    };
+                    block.Inlines.Add(new InlineUIContainer(picture));
                     continue;
                 }
                 foreach (var part in Regex.Split(span, @"(\*\*[^*]+\*\*|\*[^*]+\*)"))

@@ -4,11 +4,32 @@ using System.Windows.Media.Imaging;
 
 namespace DesktopMemo;
 
+// A display width belongs to an occurrence in the text. Reusing the same
+// pixels elsewhere must not resize the earlier copy or duplicate its blob.
+internal sealed record PicturePlacement(NotePicture Photo, int Width = 0)
+{
+    internal string Token => Width == 0 ? Photo.Token : $"![图片](memo-image:{Photo.Id}?w={Width})";
+
+    internal static IEnumerable<(string Text, PicturePlacement? Image)> Split(string value, Memo? page)
+    {
+        int index = 0;
+        foreach (Match m in NotePicture.Placeholder.Matches(value))
+        {
+            if (page == null || !page.Pictures.TryGetValue(m.Groups[1].Value, out var image)) continue;
+            if (m.Index > index) yield return (value[index..m.Index], null);
+            int.TryParse(m.Groups[2].Value, out int width);
+            yield return ("", new PicturePlacement(image, width));
+            index = m.Index + m.Length;
+        }
+        if (index < value.Length) yield return (value[index..], null);
+    }
+}
+
 // The body stores only a local, content-addressed reference. Loading a note never
 // opens a file or a remote URL supplied in its text.
 internal sealed class NotePicture
 {
-    internal static readonly Regex Placeholder = new(@"!\[图片\]\(memo-image:([a-f0-9]{64})\)", RegexOptions.Compiled);
+    internal static readonly Regex Placeholder = new(@"!\[图片\]\(memo-image:([a-f0-9]{64})(?:\?w=([0-9]{1,4}))?\)", RegexOptions.Compiled);
     internal const int MaxBytes = 64 * 1024 * 1024;
     internal const string FileFilter = "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.webp|所有文件|*.*";
     internal string Id { get; }

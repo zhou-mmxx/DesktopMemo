@@ -163,7 +163,8 @@ public partial class CardWindow : Window
     private void PointerDown(object sender, MouseButtonEventArgs e)
     {
         if (moving) return;
-        if (ParentOf<PictureView>(e.OriginalSource) != null) return;
+        if (ParentOf<PictureView>(e.OriginalSource) != null ||
+            ParentOf<TextBlock>(e.OriginalSource) is { Name: "RemarkMarker" }) return;
         var position = e.GetPosition(this);
         if (e.ClickCount == 2 && !IsPeek(position) && EdgeAt(position) == default &&
             ParentOf<ButtonBase>(e.OriginalSource) == null && ParentOf<ScrollBar>(e.OriginalSource) == null)

@@ -2,6 +2,24 @@
                     xmlns:local="clr-namespace:DesktopMemo"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <FontFamily x:Key="MemoFont">Microsoft YaHei UI, Microsoft YaHei, Segoe UI</FontFamily>
+  <Style x:Key="PictureGrip" TargetType="Thumb">
+    <Setter Property="Cursor" Value="SizeNWSE"/>
+    <Setter Property="Width" Value="24"/>
+    <Setter Property="Height" Value="24"/>
+    <Setter Property="HorizontalAlignment" Value="Right"/>
+    <Setter Property="VerticalAlignment" Value="Bottom"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Thumb">
+          <Border Background="#B31A1D22" BorderBrush="#BBFFFFFF" BorderThickness="1" CornerRadius="7" Margin="1">
+            <Path Data="M1,11 L11,1 M7,11 L11,7" Width="13" Height="13" Stroke="White"
+                  StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
   <Style TargetType="local:NoteBodyBox">
     <Setter Property="Foreground" Value="{DynamicResource Pencil}"/>
     <Setter Property="CaretBrush" Value="{DynamicResource Gold}"/>
