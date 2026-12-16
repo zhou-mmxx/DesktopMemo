@@ -1,0 +1,373 @@
+using System.Text;
+using System.Windows.Documents;
+using System.Windows.Controls.Primitives;
+using Microsoft.Win32;
+
+namespace DesktopMemo;
+
+// RichTextBox serializes visuals for Undo. Keep the view out of XAML and
+// let the inline carry the actual picture along with the edit history.
+public sealed class NoteImageHost : FrameworkElement
+{
+    internal PictureView? Child { get; private set; }
+    internal void Attach(PictureView picture)
+    {
+        Child = picture;
+        AddLogicalChild(picture);
+        AddVisualChild(picture);
+        InvalidateMeasure();
+    }
+    protected override int VisualChildrenCount => Child == null ? 0 : 1;
+    protected override System.Windows.Media.Visual GetVisualChild(int index) =>
+        index == 0 && Child != null ? Child : throw new ArgumentOutOfRangeException(nameof(index));
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        Child?.Measure(availableSize);
+        return Child?.DesiredSize ?? default;
+    }
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        Child?.Arrange(new Rect(finalSize));
+        return finalSize;
+    }
+}
+
+// RichTextBox hosts real images, while the persisted string remains compatible
+// with the existing Markdown editor. Only runs, line endings and our own images
+// are accepted. Offsets exposed to the formatting toolbar are string offsets.
+public sealed class NoteBodyBox : RichTextBox
+{
+    private Memo? page;
+    private string? cached;
+    internal Func<IDataObject?> ReadClipboard { get; set; } = Clipboard.GetDataObject;
+    internal Action<IDataObject> WriteClipboard { get; set; } = data => Clipboard.SetDataObject(data, true);
+    private const string Break = "\r\n";
+    private readonly record struct Part(TextPointer Start, TextPointer End, string Value, bool Plain = false);
+    public static readonly DependencyProperty IsBlankProperty =
+        DependencyProperty.Register(nameof(IsBlank), typeof(bool), typeof(NoteBodyBox), new PropertyMetadata(true));
+    public bool IsBlank => (bool)GetValue(IsBlankProperty);
+
+    public NoteBodyBox()
+    {
+        Document.PagePadding = new Thickness(2,0,2,0);
+        Document.TextAlignment = TextAlignment.Left;
+        IsDocumentEnabled = true;
+        AllowDrop = false;
+        CommandManager.AddPreviewExecutedHandler(this, InterceptClipboard);
+        CommandManager.AddPreviewCanExecuteHandler(this, ClipboardAvailable);
+        // Native imports of HTML, XAML and RTF must not bypass the image reader.
+        DataObject.AddPastingHandler(this, (_, e) => e.CancelCommand());
+        ContextMenuOpening += (_, e) =>
+        {
+            e.Handled = true;
+            OpenEditMenu();
+        };
+    }
+
+    internal void BindPage(Memo? value)
+    {
+        if (page == value) return;
+        page = value;
+        Text = value?.Body ?? "";
+        CaretIndex = 0;
+        ScrollToHome();
+    }
+
+    protected override void OnTextChanged(TextChangedEventArgs e)
+    {
+        cached = null;
+        SetValue(IsBlankProperty, Text.Length == 0);
+        base.OnTextChanged(e);
+    }
+
+    private IEnumerable<Part> Parts()
+    {
+        TextPointer? priorEnd = null;
+        var p = Document.ContentStart;
+        while (p != null && p.CompareTo(Document.ContentEnd) < 0)
+        {
+            var next = p.GetNextContextPosition(LogicalDirection.Forward);
+            if (next == null) break;
+            var context = p.GetPointerContext(LogicalDirection.Forward);
+            if (context == TextPointerContext.Text)
+                yield return new Part(p,next,p.GetTextInRun(LogicalDirection.Forward),true);
+            else if (context == TextPointerContext.ElementStart)
+            {
+                switch (p.GetAdjacentElement(LogicalDirection.Forward))
+                {
+                    case Paragraph paragraph:
+                        if (priorEnd != null) yield return new Part(priorEnd, paragraph.ContentStart, Break);
+                        priorEnd = paragraph.ContentEnd;
+                        break;
+                    case LineBreak line:
+                        yield return new Part(line.ElementStart, line.ElementEnd, Break);
+                        next = line.ElementEnd;
+                        break;
+                    case InlineUIContainer { Tag: NotePicture photo, Child: Grid grid } inline:
+                        // WPF may replace a custom visual with an empty Grid on undo.
+                        if (grid.Children.Count != 1 || grid.Children[0] is not NoteImageHost { Child: not null })
+                        {
+                            grid.Children.Clear();
+                            AttachView(grid, inline, photo);
+                        }
+                        page?.Pictures.TryAdd(photo.Id, photo);
+                        yield return new Part(inline.ElementStart, inline.ElementEnd, photo.Token);
+                        next = inline.ElementEnd;
+                        break;
+                }
+            }
+            p = next;
+        }
+    }
+
+    public string Text
+    {
+        get
+        {
+            if (cached != null) return cached;
+            var value = new StringBuilder();
+            foreach (var item in Parts()) value.Append(item.Value);
+            return cached = value.ToString();
+        }
+        set
+        {
+            // A whole-document replacement comes from navigation or another
+            // window. Do not put stale snapshots of the other editor in Undo.
+            IsUndoEnabled = false;
+            using (DeclareChangeBlock())
+            {
+                Document.Blocks.Clear();
+                foreach (var line in value.ReplaceLineEndings("\n").Split('\n'))
+                {
+                    var paragraph = new Paragraph { Margin = new Thickness(0) };
+                    foreach (var (text, picture) in Split(line))
+                    {
+                        if (picture == null) paragraph.Inlines.Add(new Run(text));
+                        else paragraph.Inlines.Add(MakeInline(picture));
+                    }
+                    Document.Blocks.Add(paragraph);
+                }
+                cached = null;
+            }
+            IsUndoEnabled = true;
+        }
+    }
+
+    private IEnumerable<(string Text, NotePicture? Photo)> Split(string value)
+    {
+        int index = 0;
+        foreach (System.Text.RegularExpressions.Match m in NotePicture.Placeholder.Matches(value))
+        {
+            if (page == null || !page.Pictures.TryGetValue(m.Groups[1].Value, out var image)) continue;
+            if (m.Index > index) yield return (value[index..m.Index], null);
+            yield return ("", image);
+            index = m.Index + m.Length;
+        }
+        if (index < value.Length) yield return (value[index..], null);
+    }
+
+    private int Offset(TextPointer point)
+    {
+        int offset = 0;
+        foreach (var part in Parts())
+        {
+            if (point.CompareTo(part.Start) <= 0) break;
+            if (point.CompareTo(part.End) < 0)
+                return offset + (part.Plain ? part.Start.GetOffsetToPosition(point) : 0);
+            offset += part.Value.Length;
+        }
+        return offset;
+    }
+
+    private TextPointer At(int index)
+    {
+        int remaining = Math.Max(index, 0);
+        foreach (var part in Parts())
+        {
+            if (remaining == 0) return part.Start;
+            if (remaining <= part.Value.Length)
+                return part.Plain ? part.Start.GetPositionAtOffset(remaining) : part.End;
+            remaining -= part.Value.Length;
+        }
+        return Document.ContentEnd.GetInsertionPosition(LogicalDirection.Backward);
+    }
+
+    public int SelectionStart => Offset(Selection.Start);
+    public int SelectionLength => Offset(Selection.End) - SelectionStart;
+    public int CaretIndex
+    {
+        get => Offset(CaretPosition);
+        set => Select(value, 0);
+    }
+    public string SelectedText
+    {
+        get => Text.Substring(SelectionStart, SelectionLength);
+        set => Replace(value);
+    }
+    public void Select(int start, int length) => Selection.Select(At(start), At(start+length));
+    public Rect GetRectFromCharacterIndex(int index) => At(index).GetCharacterRect(LogicalDirection.Forward);
+    public int GetCharacterIndexFromPoint(Point position, bool snap)
+    {
+        var point = GetPositionFromPoint(position, snap);
+        return point == null ? -1 : Offset(point);
+    }
+
+    private InlineUIContainer MakeInline(NotePicture picture, TextPointer? at = null)
+    {
+        var host = new Grid();
+        var container = at == null ? new InlineUIContainer(host) : new InlineUIContainer(host, at);
+        container.Tag = picture;
+        container.BaselineAlignment = BaselineAlignment.Center;
+        AttachView(host, container, picture);
+        return container;
+    }
+
+    private void AttachView(Grid grid, InlineUIContainer container, NotePicture picture)
+    {
+        var element = new PictureView(picture, this, FontSize < 16 ? 190 : 430);
+        var host = new NoteImageHost();
+        host.Attach(element);
+        grid.Children.Add(host);
+        element.SelectPicture = () =>
+        {
+            Focus();
+            Selection.Select(container.ElementStart, container.ElementEnd);
+        };
+        element.RemovePicture = () =>
+        {
+            element.SelectPicture();
+            Replace("");
+        };
+    }
+
+    private void Replace(string value)
+    {
+        using (DeclareChangeBlock())
+        {
+            Selection.Text = "";
+            foreach (var (text, picture) in Split(value))
+            {
+                if (picture == null)
+                {
+                    // TextRange.Text can silently discard a trailing line break
+                    // at the end of a document. Insert paragraph breaks explicitly.
+                    var lines = text.ReplaceLineEndings("\n").Split('\n');
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        if (i > 0)
+                        {
+                            var next = Selection.End.InsertParagraphBreak();
+                            Selection.Select(next, next);
+                        }
+                        if (lines[i].Length == 0) continue;
+                        Selection.Text = lines[i];
+                        Selection.Select(Selection.End, Selection.End);
+                    }
+                }
+                else
+                {
+                    var inline = MakeInline(picture, Selection.End);
+                    Selection.Select(inline.ElementEnd, inline.ElementEnd);
+                }
+            }
+        }
+    }
+
+    internal void InsertPictures(IReadOnlyList<NotePicture> images)
+    {
+        if (page == null || page.IsList || images.Count == 0) return;
+        string source = Text;
+        int start = SelectionStart;
+        int end = start + SelectionLength;
+        foreach (var picture in images) page.Pictures.TryAdd(picture.Id, picture);
+        string prefix = start > 0 && source[start-1] != '\n' ? Break : "";
+        string suffix = end < source.Length && source[end] is '\n' or '\r' ? "" : Break;
+        Replace(prefix + string.Join(Break, images.Select(p => p.Token)) + suffix);
+        Focus();
+        CaretPosition.Paragraph?.BringIntoView();
+    }
+
+    internal void ChooseImages()
+    {
+        if (page == null || page.IsList) return;
+        var picker = new OpenFileDialog { Title = "插入图片", Filter = NotePicture.FileFilter, Multiselect = true };
+        if (picker.ShowDialog(Window.GetWindow(this)) == true)
+            PictureView.TryAction(() => InsertPictures(picker.FileNames.Select(NotePicture.FromFile).ToList()));
+    }
+
+    internal bool PasteFrom(IDataObject data, bool requirePicture = false)
+    {
+        if (page == null || page.IsList) return false;
+        var (text, pictures) = PictureClipboard.Read(data);
+        if (pictures.Count == 0 && (requirePicture || text.Length == 0)) return false;
+        if (text == "") InsertPictures(pictures);
+        else
+        {
+            foreach (var image in pictures) page.Pictures.TryAdd(image.Id, image);
+            Replace(text);
+        }
+        return true;
+    }
+
+    internal void PasteContent() => PictureView.TryAction(() =>
+    {
+        if (ReadClipboard() is { } data) PasteFrom(data);
+    });
+
+    // A new note initially focuses its title. Route images to the body while
+    // leaving ordinary text pastes to the title's normal TextBox command.
+    internal bool PastePictureFromTitle()
+    {
+        bool handled = false;
+        PictureView.TryAction(() =>
+        {
+            if (ReadClipboard() is not { } data) return;
+            handled = PasteFrom(data, true);
+            if (handled) Focus();
+        });
+        return handled;
+    }
+
+    internal void CopyContent(bool cut)
+    {
+        if (Selection.IsEmpty || page == null) return;
+        PictureView.TryAction(() =>
+        {
+            WriteClipboard(PictureClipboard.Create(SelectedText, page.Pictures));
+            if (cut) Replace("");
+        });
+    }
+
+    private void ClipboardAvailable(object sender, CanExecuteRoutedEventArgs e)
+    {
+        if (e.Command == ApplicationCommands.Paste ||
+            (e.Command == ApplicationCommands.Copy || e.Command == ApplicationCommands.Cut) && !Selection.IsEmpty)
+        {
+            e.CanExecute = true;
+            e.Handled = true;
+        }
+    }
+    private void InterceptClipboard(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (e.Command == ApplicationCommands.Copy) CopyContent(false);
+        else if (e.Command == ApplicationCommands.Cut) CopyContent(true);
+        else if (e.Command == ApplicationCommands.Paste) PasteContent();
+        else return;
+        e.Handled = true;
+    }
+
+    internal void OpenEditMenu()
+    {
+        var menu = NotebookWindow.MenuFor(this);
+        menu.Placement = PlacementMode.MousePoint;
+        if (!Selection.IsEmpty)
+        {
+            NotebookWindow.MenuAction(menu, "剪切", "\uE8C6", () => CopyContent(true));
+            NotebookWindow.MenuAction(menu, "复制", "\uE8C8", () => CopyContent(false));
+        }
+        NotebookWindow.MenuAction(menu, "粘贴", "\uE77F", PasteContent);
+        NotebookWindow.MenuAction(menu, "插入图片…", "\uEB9F", ChooseImages);
+        NotebookWindow.MenuAction(menu, "全选", "\uE8B3", SelectAll);
+        menu.IsOpen = true;
+    }
+}

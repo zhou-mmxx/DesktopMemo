@@ -6,11 +6,9 @@
     <AssemblyName>备忘录</AssemblyName>
     <ApplicationIcon>Memo.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.6.0</Version>
-    <FileVersion>1.6.0.1</FileVersion>
-    <InformationalVersion>1.6.0+win10-x64</InformationalVersion>
+    <Version>1.7.0</Version>
     <Product>桌面备忘录</Product>
-    <Description>本地笔记本、桌面便签与待办事项</Description>
+    <Description>本地图文笔记本、桌面便签与待办事项</Description>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>

@@ -21,6 +21,7 @@ public partial class PageEditor : UserControl
     {
         updating = true;
         Page = null;
+        Body.BindPage(null);
         TaskRows.ItemsSource = null;
         Blocks.Children.Clear();
         updating = false;
@@ -32,6 +33,9 @@ public partial class PageEditor : UserControl
         if (IsKeyboardFocusWithin) Keyboard.ClearFocus();
         ClearPage();
         Page = page;
+        updating = true;
+        Body.BindPage(page);
+        updating = false;
         preview = false;
         PageName.Tag = page.IsList ? "全部待办" : "无标题笔记";
         KindChip.SetResourceReference(Border.BackgroundProperty, page.IsList ? "ListTint" : "NoteTint");
@@ -43,7 +47,7 @@ public partial class PageEditor : UserControl
         FormatBar.Visibility = page.IsList ? Visibility.Collapsed : Visibility.Visible;
         TaskRows.ItemsSource = page.IsList ? page.Tasks : null;
         SyncContent();
-        foreach (var field in new[] { PageName, Body, NewItem })
+        foreach (var field in new[] { PageName, NewItem })
         {
             field.IsUndoEnabled = false;
             field.IsUndoEnabled = true;
@@ -90,7 +94,7 @@ public partial class PageEditor : UserControl
     }
     private void BodyChanged(object sender, TextChangedEventArgs e)
     {
-        if (updating || Page == null) return;
+        if (updating || Page == null || Body.Text == Page.Body) return;
         Page.Body = Body.Text;
         app.EditPage(Page);
     }
@@ -125,7 +129,7 @@ public partial class PageEditor : UserControl
         string task = NewItem.Text.Trim();
         if (task.Length != 0)
         {
-            Page.Tasks.Insert(0, new Todo { Text = task });
+            app.AddTodo(Page, new Todo { Text = task });
             NewItem.Clear();
             NewItem.IsUndoEnabled = false;
             NewItem.IsUndoEnabled = true;
@@ -163,17 +167,20 @@ public partial class PageEditor : UserControl
     private void RemoveTask(object sender, RoutedEventArgs e)
     {
         if (Page == null || sender is not Button { DataContext: Todo task }) return;
-        int i = Page.Tasks.IndexOf(task);
-        if (i < 0) return;
-        Page.LastRemoval = (task, i);
-        Page.Tasks.RemoveAt(i);
-        app.EditPage(Page, true);
+        app.TrashTodo(Page, task);
     }
 
     private void PageKey(object sender, KeyEventArgs e)
     {
+        if (Page is { IsList: false } && !preview && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.I)
+        {
+            e.Handled = true;
+            Body.ChooseImages();
+            return;
+        }
         if (Page == null || Page.IsList || Keyboard.Modifiers != ModifierKeys.Control) return;
         if (e.Key == Key.E) TogglePreview(this, e);
+        else if (!preview && e.Key == Key.V && PageName.IsKeyboardFocused && Body.PastePictureFromTitle()) e.Handled = true;
         else if (!preview && Body.IsKeyboardFocused && e.Key is Key.B or Key.I)
             ApplyFormat(e.Key == Key.B ? "bold" : "italic");
         else return;
@@ -237,13 +244,14 @@ public partial class PageEditor : UserControl
         menu.PlacementRectangle = new Rect(caret.Left, caret.Bottom + 2, 1, 1);
         foreach (var (label, key, icon) in new[] { ("一级标题", "h1", "\uE8D2"), ("二级标题", "h2", "\uE8D2"),
                  ("项目列表", "bullets", "\uE8FD"), ("复选框", "task", "\uE73A"), ("引用", "quote", "\uE8F2"),
-                 ("分隔线", "line", "\uE738"), ("插入斜杠 /", "slash", "\uE8AC") })
+                 ("图片", "image", "\uEB9F"), ("分隔线", "line", "\uE738"), ("插入斜杠 /", "slash", "\uE8AC") })
             NotebookWindow.MenuAction(menu, label, icon, () => ApplyFormat(key));
         menu.IsOpen = true;
     }
     private void FormatClick(object sender, RoutedEventArgs e) => ApplyFormat((string)((Button)sender).Tag);
     internal void ApplyFormat(string key)
     {
+        if (key == "image") { Body.ChooseImages(); return; }
         Body.Focus();
         int index = Body.SelectionStart;
         string text = Body.SelectedText;
@@ -307,11 +315,20 @@ public partial class PageEditor : UserControl
             };
             block.SetResourceReference(TextBlock.ForegroundProperty, "BodyText");
             if (prefix == "- ") block.Inlines.Add(new Run("•   "));
-            foreach (var part in Regex.Split(source[prefix.Length..], @"(\*\*[^*]+\*\*|\*[^*]+\*)"))
+            foreach (var span in Regex.Split(source[prefix.Length..], @"(!\[图片\]\(memo-image:[a-f0-9]{64}\))"))
             {
-                if (part.Length >= 5 && part.StartsWith("**") && part.EndsWith("**")) block.Inlines.Add(new Bold(new Run(part[2..^2])));
-                else if (part.Length >= 3 && part.StartsWith('*') && part.EndsWith('*')) block.Inlines.Add(new Italic(new Run(part[1..^1])));
-                else block.Inlines.Add(new Run(part));
+                var token = NotePicture.Placeholder.Match(span);
+                if (token.Success && Page.Pictures.TryGetValue(token.Groups[1].Value, out var image))
+                {
+                    block.Inlines.Add(new InlineUIContainer(new PictureView(image, Reader, 490)));
+                    continue;
+                }
+                foreach (var part in Regex.Split(span, @"(\*\*[^*]+\*\*|\*[^*]+\*)"))
+                {
+                    if (part.Length >= 5 && part.StartsWith("**") && part.EndsWith("**")) block.Inlines.Add(new Bold(new Run(part[2..^2])));
+                    else if (part.Length >= 3 && part.StartsWith('*') && part.EndsWith('*')) block.Inlines.Add(new Italic(new Run(part[1..^1])));
+                    else if (part.Length != 0) block.Inlines.Add(new Run(part));
+                }
             }
             if (prefix == "> ")
             {

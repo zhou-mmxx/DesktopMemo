@@ -34,9 +34,7 @@ public partial class NoteWindow : Window
     {
         Document.SyncContent();
         Title = $"{Page.PageTitle} · 桌面备忘录";
-        Summary.Text = Page.IsList
-            ? $"已完成 {Page.Tasks.Count(t => t.Done)} / {Page.Tasks.Count} 项"
-            : $"{Page.Body.Count(c => !char.IsWhiteSpace(c))} 字";
+        Summary.Text = Page.Summary;
         SaveStatus(app.CurrentSaveStatus);
     }
 

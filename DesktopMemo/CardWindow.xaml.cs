@@ -140,7 +140,9 @@ public partial class CardWindow : Window
 
     private static T? ParentOf<T>(object? source) where T : DependencyObject
     {
-        for (var current = source as DependencyObject; current is Visual; current = VisualTreeHelper.GetParent(current))
+        for (var current = source as DependencyObject; current != null;
+            current = current is Visual ? VisualTreeHelper.GetParent(current) :
+                current is FrameworkContentElement content ? content.Parent : null)
             if (current is T match) return match;
         return null;
     }
@@ -161,13 +163,14 @@ public partial class CardWindow : Window
     private void PointerDown(object sender, MouseButtonEventArgs e)
     {
         if (moving) return;
+        if (ParentOf<PictureView>(e.OriginalSource) != null) return;
         var position = e.GetPosition(this);
         if (e.ClickCount == 2 && !IsPeek(position) && EdgeAt(position) == default &&
             ParentOf<ButtonBase>(e.OriginalSource) == null && ParentOf<ScrollBar>(e.OriginalSource) == null)
         {
-            var field = ParentOf<TextBox>(e.OriginalSource);
-            if (field == null || field == Editor.Heading || (field == Editor.NoteText &&
-                (field.Text.Length == 0 || field.GetCharacterIndexFromPoint(e.GetPosition(field), false) < 0)))
+            var field = Editor.NoteText.IsMouseOver ? Editor.NoteText : ParentOf<TextBoxBase>(e.OriginalSource);
+            if (field == null || field == Editor.Heading || (field is NoteBodyBox note &&
+                (note.Text.Length == 0 || note.GetCharacterIndexFromPoint(e.GetPosition(note), false) < 0)))
             {
                 e.Handled = true;
                 Requested?.Invoke(Card, CardAction.PopOut);
@@ -184,7 +187,7 @@ public partial class CardWindow : Window
             e.Handled = true;
             return;
         }
-        if (ParentOf<TextBox>(e.OriginalSource) != null || ParentOf<ButtonBase>(e.OriginalSource) != null ||
+        if (Editor.NoteText.IsMouseOver || ParentOf<TextBoxBase>(e.OriginalSource) != null || ParentOf<ButtonBase>(e.OriginalSource) != null ||
             ParentOf<ScrollBar>(e.OriginalSource) != null) return;
         var p = e.GetPosition(PaperArea);
         if (Card.IsList && p.Y > 40 && p.Y < PaperArea.ActualHeight - 15)
@@ -215,7 +218,7 @@ public partial class CardWindow : Window
             if (IsPeek(e.GetPosition(this))) { Cursor = Cursors.Hand; return; }
             var side = EdgeAt(e.GetPosition(this));
             if (side != default) Cursor = CursorFor(side);
-            else if (e.GetPosition(PaperArea).Y <= 40 && ParentOf<TextBox>(e.OriginalSource) == null
+            else if (e.GetPosition(PaperArea).Y <= 40 && ParentOf<TextBoxBase>(e.OriginalSource) == null
                      && ParentOf<ButtonBase>(e.OriginalSource) == null) Cursor = Cursors.SizeAll;
             else Cursor = null;
             return;
@@ -264,12 +267,15 @@ public partial class CardWindow : Window
         if (App.HandleAppearanceKey(e)) return;
         if (e.Key == Key.Apps || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift)
         {
-            ShowMenu(Keyboard.FocusedElement as TextBox, false);
+            if (Editor.NoteText.IsKeyboardFocusWithin) Editor.NoteText.OpenEditMenu();
+            else ShowMenu(Keyboard.FocusedElement as TextBox, false);
             e.Handled = true;
         }
         if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
         switch (e.Key)
         {
+            case Key.I when !Card.IsList && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift):
+                Editor.NoteText.ChooseImages(); break;
             case Key.O:
                 Requested?.Invoke(Card, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? CardAction.PopOut : CardAction.OpenPage);
                 break;
@@ -293,6 +299,8 @@ public partial class CardWindow : Window
     private void RightClick(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
+        if (ParentOf<PictureView>(e.OriginalSource) is { } picture) { picture.PictureMenu(); return; }
+        if (Editor.NoteText.IsMouseOver) { Editor.NoteText.OpenEditMenu(); return; }
         ShowMenu(ParentOf<TextBox>(e.OriginalSource), true);
     }
 
@@ -321,6 +329,7 @@ public partial class CardWindow : Window
         Add("在笔记本中打开", "\uE8A7", () => Requested?.Invoke(Card, CardAction.OpenPage));
         Add("在独立窗口打开", "\uE8A7", () => Requested?.Invoke(Card, CardAction.PopOut));
         Add("笔记本首页", "\uE80F", () => Requested?.Invoke(Card, CardAction.Library));
+        if (!Card.IsList) Add("插入图片…", "\uEB9F", Editor.NoteText.ChooseImages);
         if (Application.Current is App app)
         {
             Add("主题与外观…", "\uE790", () => Dispatcher.BeginInvoke(() => app.OpenThemes()));
@@ -339,7 +348,8 @@ public partial class CardWindow : Window
         if (HasMatch?.Invoke() == true)
             Add("与最近的卡片叠放", "\uE8C8", () => Requested?.Invoke(Host, CardAction.Merge));
         menu.Items.Add(new Separator());
-        if (Card.IsList && Card.LastRemoval != null) Add("撤销移除待办", "\uE7A7", Editor.UndoTaskDelete);
+        if (Card.IsList && Application.Current is App current && current.LastRemoval(Card) is { } removed)
+            Add("撤销移除待办", "\uE7A7", () => current.RestorePage(removed));
         Add("新建便签", "\uE710", () => Requested?.Invoke(Card, CardAction.NewNote));
         Add("新建待办", "\uE73A", () => Requested?.Invoke(Card, CardAction.NewList));
         Add(Host.Pinned ? "取消置顶" : "始终置顶", Host.Pinned ? "\uE77A" : "\uE718", () => PinClick(this, new RoutedEventArgs()));

@@ -11,7 +11,7 @@ using DesktopMemo;
 using Microsoft.Data.Sqlite;
 using Path = System.IO.Path;
 
-internal static class Program
+internal static partial class Program
 {
     [DllImport("user32.dll")] static extern nint WindowFromPoint(System.Drawing.Point point);
     [DllImport("user32.dll")] static extern bool IsIconic(nint window);
@@ -137,6 +137,11 @@ internal static class Program
                 PreviewHome(app, args.Contains("--preview-home"));
                 return 0;
             }
+            if (args.Contains("--media-only"))
+            {
+                TestMediaAndTrash(app, Path.Combine(root, "integration"));
+                return 0;
+            }
             if (!args.Contains("--notebook"))
             {
                 Run(app, root, args.Contains("--desktop"));
@@ -147,6 +152,7 @@ internal static class Program
             TestAppearance(app, Path.Combine(root, "integration"));
             TestThemes(app, Path.Combine(root, "integration"));
             TestNotebook(app, Path.Combine(root, "integration"));
+            TestMediaAndTrash(app, Path.Combine(root, "integration"));
             TestNotebookUpdates(app, Path.Combine(root, "integration"));
             Console.WriteLine($"Passed: {passed}. Images: {output}");
             return 0;
@@ -459,7 +465,7 @@ internal static class Program
         Pump(240);
         int count = app.Pages.Count(m => m.Deleted != null);
         Click(library.EmptyTrash);
-        Check(library.DialogText.Text.Contains($"全部 {count} 篇") && library.Results().Count() < count,
+        Check(library.DialogText.Text.Contains($"全部 {count} ") && library.Results().Count() < count,
             "Filtered trash warns about total scope");
         app.RestorePage(keep);
         Click(library.ConfirmAction);
@@ -826,6 +832,9 @@ internal static class Program
                 ALTER TABLE cards DROP COLUMN notebook;
                 ALTER TABLE cards DROP COLUMN favorite;
                 ALTER TABLE cards DROP COLUMN on_desktop;
+                ALTER TABLE cards DROP COLUMN source_list;
+                ALTER TABLE cards DROP COLUMN source_position;
+                DROP TABLE note_images;
                 UPDATE cards SET hidden=0,deleted=NULL;
                 PRAGMA user_version=0;
                 """;
@@ -1022,8 +1031,8 @@ internal static class Program
         menu.Show(where);
         Pump(90);
         var recent = menu.Items.OfType<System.Windows.Forms.ToolStripMenuItem>().Single(m => m.Text == "最近删除");
-        Check(recent.DropDownItems.Count == 1, "Trash is accessible from the tray");
-        recent.DropDownItems[0].PerformClick();
+        Check(recent.DropDownItems.Count == 2, "Trash in the tray contains a note and a removed task");
+        recent.DropDownItems.Cast<System.Windows.Forms.ToolStripItem>().Single(i => i.Text!.Contains(a.Label)).PerformClick();
         menu.Close();
         Pump(80);
         var restoredNote = app.Windows.OfType<CardWindow>().Single(w => w.Card == a);

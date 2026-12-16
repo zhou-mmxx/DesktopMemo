@@ -306,6 +306,7 @@ public partial class App : Application
     internal void Reveal(Memo card)
     {
         if (!cards.Contains(card)) return;
+        if (card.IsRemovedTask) { RestorePage(card); return; }
         if (!card.OnDesktop)
         {
             card.Deleted = null;
@@ -353,11 +354,12 @@ public partial class App : Application
     internal bool Flush()
     {
         saveTimer.Stop();
-        if (dirty.Count == 0 && !booksDirty && !appearanceDirty) return true;
+        if (dirty.Count == 0 && !booksDirty && !appearanceDirty && restoredItems.Count == 0) return true;
         try
         {
             store.Save(dirty, booksDirty ? books : null, appearanceDirty ? Preference : null,
-                appearanceDirty ? Family : null);
+                appearanceDirty ? Family : null, restoredItems);
+            restoredItems.Clear();
             booksDirty = false;
             appearanceDirty = false;
             dirty.Clear();

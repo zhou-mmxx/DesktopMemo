@@ -18,10 +18,10 @@ public partial class CardFace : UserControl
             loaded = false;
             Card = card;
             Heading.Text = card.Title;
-            NoteText.Text = card.Body;
+            NoteText.BindPage(card);
             Draft.Text = card.Draft;
             Rows.ItemsSource = card.IsList ? card.Tasks : null;
-            foreach (var field in new[] { Heading, NoteText, Draft })
+            foreach (var field in new[] { Heading, Draft })
             {
                 field.IsUndoEnabled = false;
                 field.IsUndoEnabled = true;
@@ -83,6 +83,8 @@ public partial class CardFace : UserControl
 
     private void TitleKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && NoteText.PastePictureFromTitle())
+            e.Handled = true;
         if (e.Key != Key.Enter) return;
         NoteText.Focus();
         e.Handled = true;
@@ -101,7 +103,7 @@ public partial class CardFace : UserControl
         string text = Draft.Text.Trim();
         if (text.Length != 0)
         {
-            Card.Tasks.Insert(0, new Todo { Text = text });
+            ((App)Application.Current).AddTodo(Card, new Todo { Text = text });
             Draft.Clear();
             Draft.IsUndoEnabled = false;
             Draft.IsUndoEnabled = true;
@@ -143,19 +145,7 @@ public partial class CardFace : UserControl
     private void DeleteTask(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: Todo item }) return;
-        int index = Card.Tasks.IndexOf(item);
-        if (index < 0) return;
-        Card.LastRemoval = (item, index);
-        Card.Tasks.RemoveAt(index);
-        ContentChanged(true);
-    }
-
-    internal void UndoTaskDelete()
-    {
-        if (Card.LastRemoval is not { } undo) return;
-        Card.LastRemoval = null;
-        Card.Tasks.Insert(Math.Min(undo.Index, Card.Tasks.Count), undo.Item);
-        ContentChanged(true);
+        ((App)Application.Current).TrashTodo(Card, item);
     }
 
 }

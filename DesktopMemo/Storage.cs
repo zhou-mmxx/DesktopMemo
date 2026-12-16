@@ -38,7 +38,8 @@ internal sealed partial class Memo
     public string Book { get; set; } = "";
     internal const string Unfiled = "未分类";
     public string BookName => Book.Length == 0 ? Unfiled : Book;
-    public string PageTitle => !string.IsNullOrWhiteSpace(Title) ? Title.Trim()
+    public string PageTitle => IsRemovedTask ? Tasks.FirstOrDefault()?.Text ?? "未命名待办"
+        : !string.IsNullOrWhiteSpace(Title) ? Title.Trim()
         : IsList ? "全部待办" : "无标题笔记";
     public string Monitor { get; set; } = "";
     // Offsets are logical pixels relative to the monitor's working area.
@@ -47,16 +48,24 @@ internal sealed partial class Memo
     public double Width { get; set; } = 360;
     public double Height { get; set; } = 158;
 
-    internal (Todo Item, int Index)? LastRemoval { get; set; }
+    internal string? SourceListId { get; set; }
+    internal int SourcePosition { get; set; }
+    internal bool IsRemovedTask => SourceListId != null;
+    internal Dictionary<string, NotePicture> Pictures { get; } = [];
+    internal HashSet<string> StoredPictures { get; } = [];
+    internal string PlainBody => NotePicture.Placeholder.Replace(Body, "[图片]");
+    internal string Summary => IsList
+        ? $"已完成 {Tasks.Count(t => t.Done)} / {Tasks.Count} 项"
+        : NotePicture.Describe(Body);
 
     public string Label
     {
         get
         {
             string fallback = IsList ? "全部待办" : "未命名便签";
-            string? text = !string.IsNullOrWhiteSpace(Title) ? Title : IsList
+            string? text = IsRemovedTask ? PageTitle : !string.IsNullOrWhiteSpace(Title) ? Title : IsList
                 ? Tasks.FirstOrDefault(t => !t.Done)?.Text ?? Tasks.FirstOrDefault()?.Text
-                : Body;
+                : PlainBody;
             text = text?.Trim().Split(['\n', '\r'], 2)[0];
             if (string.IsNullOrWhiteSpace(text)) return fallback;
             var info = new System.Globalization.StringInfo(text);
@@ -66,7 +75,7 @@ internal sealed partial class Memo
     }
 }
 
-internal sealed class MemoStore : IDisposable
+internal sealed partial class MemoStore : IDisposable
 {
     private readonly SqliteConnection db;
     internal static readonly string DataFolder = Path.Combine(
@@ -172,6 +181,25 @@ internal sealed class MemoStore : IDisposable
                     """;
                 command.ExecuteNonQuery();
                 tx.Commit();
+                command.Transaction = null;
+            }
+            if (version <= 4)
+            {
+                using var tx = db.BeginTransaction();
+                command.Transaction = tx;
+                // Keep the origin as a value, not a cascading FK: a trashed task
+                // is still recoverable after the original list is purged.
+                command.CommandText = """
+                    ALTER TABLE cards ADD COLUMN source_list TEXT;
+                    ALTER TABLE cards ADD COLUMN source_position INTEGER NOT NULL DEFAULT 0;
+                    CREATE TABLE IF NOT EXISTS note_images (
+                        card TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+                        hash TEXT NOT NULL, png BLOB NOT NULL, PRIMARY KEY(card, hash)
+                    );
+                    PRAGMA user_version=5;
+                    """;
+                command.ExecuteNonQuery();
+                tx.Commit();
             }
         }
         catch { db.Dispose(); throw; }
@@ -182,7 +210,7 @@ internal sealed class MemoStore : IDisposable
         using var read = db.CreateCommand();
         read.CommandText = """
             SELECT id,list,title,body,draft,modified,deleted,hidden,pinned,display,x,y,width,height,selected_index,
-                   notebook,favorite,on_desktop
+                   notebook,favorite,on_desktop,source_list,source_position
             FROM cards ORDER BY rowid
             """;
         var cards = new Dictionary<string, Memo>();
@@ -200,7 +228,8 @@ internal sealed class MemoStore : IDisposable
                     Hidden = rows.GetBoolean(7), Pinned = rows.GetBoolean(8), Monitor = rows.GetString(9),
                     X = rows.GetDouble(10), Y = rows.GetDouble(11),
                     Width = rows.GetDouble(12), Height = rows.GetDouble(13),
-                    Book = rows.GetString(15), Favorite = rows.GetBoolean(16), OnDesktop = rows.GetBoolean(17)
+                    Book = rows.GetString(15), Favorite = rows.GetBoolean(16), OnDesktop = rows.GetBoolean(17),
+                    SourceListId = rows.IsDBNull(18) ? null : rows.GetString(18), SourcePosition = rows.GetInt32(19)
                 };
                 cards.Add(card.Id, card);
                 selected[card] = rows.GetInt32(14);
@@ -223,6 +252,7 @@ internal sealed class MemoStore : IDisposable
             host.Select(Math.Clamp(index, 0, host.Count - 1));
             host.MembershipChanged = false;
         }
+        LoadPictures(cards);
         read.CommandText = "SELECT card,text,done FROM todos ORDER BY card,position";
         using var tasks = read.ExecuteReader();
         while (tasks.Read())
@@ -282,20 +312,31 @@ internal sealed class MemoStore : IDisposable
         var deleted = remove.Parameters.Add("$deleted", SqliteType.Integer);
         links.CommandText = "DELETE FROM stack_members WHERE owner=$id OR page=$id";
         var linkId = links.Parameters.Add("$id", SqliteType.Text);
-        foreach (var page in pages)
+        using var compact = db.CreateCommand();
+        compact.Transaction = tx;
+        compact.CommandText = "UPDATE cards SET source_position=source_position-1 WHERE source_list=$source AND source_position>$position";
+        var source = compact.Parameters.Add("$source", SqliteType.Text);
+        var slot = compact.Parameters.Add("$position", SqliteType.Integer);
+        foreach (var page in pages.OrderByDescending(p => p.SourcePosition))
         {
             id.Value = linkId.Value = page.Id;
             deleted.Value = (object?)page.Deleted?.ToUnixTimeMilliseconds() ?? DBNull.Value;
             if (remove.ExecuteNonQuery() != 1)
                 throw new InvalidOperationException("回收站内容已变化，请重新确认。");
             links.ExecuteNonQuery();
+            if (page.IsRemovedTask)
+            {
+                source.Value = page.SourceListId!;
+                slot.Value = page.SourcePosition;
+                compact.ExecuteNonQuery();
+            }
         }
         tx.Commit();
     }
 
     // A book rename and all affected pages must be durable together.
     internal void Save(IEnumerable<Memo> cards, IReadOnlyList<string>? books = null, Appearance? appearance = null,
-        ThemeFamily? theme = null)
+        ThemeFamily? theme = null, IEnumerable<string>? restoredItems = null)
     {
         using var tx = db.BeginTransaction();
         using (var state = db.CreateCommand())
@@ -329,11 +370,12 @@ internal sealed class MemoStore : IDisposable
         using var upsert = db.CreateCommand();
         upsert.Transaction = tx;
         upsert.CommandText = """
-            INSERT INTO cards(id,list,title,body,draft,modified,deleted,hidden,pinned,display,x,y,width,height,selected_index,notebook,favorite,on_desktop)
-            VALUES ($id,$list,$title,$body,$draft,$modified,$deleted,$hidden,$pinned,$display,$x,$y,$w,$h,$selected,$book,$favorite,$desktop)
+            INSERT INTO cards(id,list,title,body,draft,modified,deleted,hidden,pinned,display,x,y,width,height,selected_index,notebook,favorite,on_desktop,source_list,source_position)
+            VALUES ($id,$list,$title,$body,$draft,$modified,$deleted,$hidden,$pinned,$display,$x,$y,$w,$h,$selected,$book,$favorite,$desktop,$origin,$slot)
             ON CONFLICT(id) DO UPDATE SET title=$title,body=$body,draft=$draft,modified=$modified,
             deleted=$deleted,hidden=$hidden,pinned=$pinned,display=$display,x=$x,y=$y,width=$w,height=$h,
-            selected_index=$selected,notebook=$book,favorite=$favorite,on_desktop=$desktop;
+            selected_index=$selected,notebook=$book,favorite=$favorite,on_desktop=$desktop,
+            source_list=$origin,source_position=$slot;
             DELETE FROM todos WHERE card=$id;
             """;
         using var insert = db.CreateCommand();
@@ -344,6 +386,7 @@ internal sealed class MemoStore : IDisposable
         var text = insert.Parameters.Add("$text", SqliteType.Text);
         var done = insert.Parameters.Add("$done", SqliteType.Integer);
         var updated = new List<Memo>();
+        var pictureChanges = new List<Action>();
         using var membership = db.CreateCommand();
         membership.Transaction = tx;
         var owner = membership.Parameters.Add("$owner", SqliteType.Text);
@@ -371,7 +414,10 @@ internal sealed class MemoStore : IDisposable
             p.AddWithValue("$book", card.Book);
             p.AddWithValue("$favorite", card.Favorite);
             p.AddWithValue("$desktop", card.OnDesktop);
+            p.AddWithValue("$origin", (object?)card.SourceListId ?? DBNull.Value);
+            p.AddWithValue("$slot", card.SourcePosition);
             upsert.ExecuteNonQuery();
+            SavePictures(card, tx, pictureChanges);
             if (card.MembershipChanged)
             {
                 owner.Value = card.Id;
@@ -395,8 +441,17 @@ internal sealed class MemoStore : IDisposable
                 insert.ExecuteNonQuery();
             }
         }
+        if (restoredItems != null)
+        {
+            using var consume = db.CreateCommand();
+            consume.Transaction = tx;
+            consume.CommandText = "DELETE FROM cards WHERE id=$id AND deleted IS NOT NULL AND source_list IS NOT NULL";
+            var key = consume.Parameters.Add("$id", SqliteType.Text);
+            foreach (var value in restoredItems) { key.Value = value; consume.ExecuteNonQuery(); }
+        }
         tx.Commit();
         foreach (var card in updated) card.MembershipChanged = false;
+        foreach (var update in pictureChanges) update();
     }
 
     public void Dispose() => db.Dispose();

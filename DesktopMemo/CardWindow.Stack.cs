@@ -158,9 +158,9 @@ public partial class CardWindow
             var paper = e.GetPosition(PaperArea);
             if (EdgeAt(p) != default || paper.Y < 40 ||
                 ParentOf<ButtonBase>(e.OriginalSource) != null || ParentOf<ScrollBar>(e.OriginalSource) != null) return false;
-            var text = ParentOf<TextBox>(e.OriginalSource);
-            if (text != null && (text != Editor.NoteText ||
-                (text.Text.Length != 0 && text.GetCharacterIndexFromPoint(e.GetPosition(text), false) >= 0))) return false;
+            var text = Editor.NoteText.IsMouseOver ? Editor.NoteText : ParentOf<TextBoxBase>(e.OriginalSource);
+            if (text is TextBox || text is NoteBodyBox note &&
+                note.Text.Length != 0 && note.GetCharacterIndexFromPoint(e.GetPosition(note), false) >= 0) return false;
         }
         if (!CaptureMouse()) return false;
         swipeStart = p;

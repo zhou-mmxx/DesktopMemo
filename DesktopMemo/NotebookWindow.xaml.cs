@@ -113,9 +113,7 @@ public partial class NotebookWindow : Window
     {
         if (Current is not { } page) return;
         PageCrumb.Text = " /   " + page.PageTitle;
-        var summary = page.IsList
-            ? $"已完成 {page.Tasks.Count(t => t.Done)} / {page.Tasks.Count} 项"
-            : $"{page.Body.Count(c => !char.IsWhiteSpace(c))} 字";
+        var summary = page.Summary;
         Status.Text = $"{summary}     ·     编辑于 {page.Updated.ToLocalTime():M月d日 HH:mm}";
     }
 
@@ -153,7 +151,8 @@ public partial class NotebookWindow : Window
         if (query.Length != 0)
         {
             bool Has(string s) => s.Contains(query, StringComparison.CurrentCultureIgnoreCase);
-            items = items.Where(p => Has(p.PageTitle) || Has(p.Body) || Has(p.Draft) || Has(p.BookName)
+            items = items.Where(p => Has(p.PageTitle) || Has(p.PlainBody) || Has(p.Draft) || Has(p.BookName)
+                || p.IsRemovedTask && Has(app.SourceName(p))
                 || p.Tasks.Any(t => Has(t.Text)));
         }
         else items = shelf switch
@@ -220,9 +219,9 @@ public partial class NotebookWindow : Window
         EmptyDetail.Text = searching ? "试试标题、正文或待办中的其他关键词" : type > 0 ? "点击「全部」查看其他类型" : shelf switch
         {
             Shelf.Desktop => "打开一篇笔记，点击「放到桌面」", Shelf.Favorites => "点击笔记旁的星标，即可在这里快速打开",
-            Shelf.Trash => "删除的笔记会保留在这里", _ => "点击上方的「新建笔记」开始记录"
+            Shelf.Trash => "删除的笔记和待办会保留在这里", _ => "点击上方的「新建笔记」开始记录"
         };
-        Status.Text = $"共 {results.Count} 篇     ·     本地笔记本";
+        Status.Text = $"共 {results.Count} {(trash ? "项" : "篇")}     ·     本地笔记本";
         Tiles.Children.Clear();
         foreach (var page in results) Tiles.Children.Add(BuildTile(page, listMode));
         LayoutTiles();
@@ -337,9 +336,9 @@ public partial class NotebookWindow : Window
         if (targets.Length == 0) return;
         pendingPurge = targets.ToDictionary(p => p, p => p.Deleted);
         emptyingTrash = page == null;
-        DialogTitle.Text = emptyingTrash ? "清空回收站？" : "永久删除这篇笔记？";
+        DialogTitle.Text = emptyingTrash ? "清空回收站？" : page!.IsRemovedTask ? "永久删除这条待办？" : "永久删除这篇笔记？";
         DialogText.Text = page == null
-            ? $"将永久删除回收站中的全部 {targets.Length} 篇笔记，包括搜索或筛选后未显示的内容。此操作无法撤销。"
+            ? $"将永久删除回收站中的全部 {targets.Length} 个条目，包括未显示的内容。此操作无法撤销。"
             : $"「{page.PageTitle}」及其内容将被永久删除，此操作无法撤销。";
         DialogText.SetResourceReference(TextBlock.ForegroundProperty, "DialogText");
         NameBorder.Visibility = Visibility.Collapsed;
@@ -364,7 +363,7 @@ public partial class NotebookWindow : Window
             if (pendingPurge.Any(kv => kv.Key.Deleted != kv.Value) ||
                 (emptyingTrash && pendingPurge.Count != app.Pages.Count(p => p.Deleted != null)))
             {
-                DialogText.Text = "回收站内容已变化。请取消，再重新选择要删除的笔记。";
+                DialogText.Text = "回收站内容已变化。请取消，再重新选择要删除的条目。";
                 return;
             }
             if (!app.PurgeTrash(pendingPurge.Keys, out string error))

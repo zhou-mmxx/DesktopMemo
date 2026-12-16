@@ -159,7 +159,7 @@
                     <TextBlock Text="清空回收站"/>
                   </StackPanel>
                 </Button>
-                <TextBlock Text="点击笔记可恢复" Foreground="{DynamicResource BannerText}" Margin="14,0,0,0" VerticalAlignment="Center" FontSize="13"/>
+                <TextBlock Text="点击条目可恢复" Foreground="{DynamicResource BannerText}" Margin="14,0,0,0" VerticalAlignment="Center" FontSize="13"/>
               </StackPanel>
             </StackPanel>
           </Grid>

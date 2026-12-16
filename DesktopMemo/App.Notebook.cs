@@ -100,6 +100,7 @@ public partial class App
     internal void RestorePage(Memo page)
     {
         if (page.Deleted == null || !cards.Contains(page)) return;
+        if (page.IsRemovedTask) { RestoreTodo(page); return; }
         page.Deleted = null;
         if (page.OnDesktop) ShowDetached(page);
         MarkChanged(page, true);
@@ -128,6 +129,11 @@ public partial class App
         }
         dirty.ExceptWith(selection);
         cards.RemoveAll(selection.Contains);
+        foreach (var removed in selection.Where(x => x.IsRemovedTask).OrderByDescending(x => x.SourcePosition))
+        {
+            foreach (var other in cards.Where(c => c.SourceListId == removed.SourceListId && c.SourcePosition > removed.SourcePosition))
+                other.SourcePosition--;
+        }
         return true;
     }
 

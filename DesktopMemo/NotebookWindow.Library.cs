@@ -185,9 +185,31 @@ public partial class NotebookWindow
         var summary = new StackPanel { Margin = new Thickness(compact ? 43 : 1, compact ? 0 : 12, 3, 0) };
         Grid.SetRow(summary, 1);
         inside.Children.Add(summary);
-        if (!page.IsList || compact || page.Tasks.Count == 0)
+        if (page.IsRemovedTask)
         {
-            string text = !page.IsList ? Snippet(page.Body) : page.Tasks.Count > 0 ?
+            var origin = app.SourceName(page);
+            var state = page.Tasks.FirstOrDefault()?.Done == true ? "已完成" : "未完成";
+            var detail = Label(compact ? $"单条待办 · {state}  /  来自「{origin}」" : $"单条待办 · {state}",
+                compact ? 12 : 13, "TextSecond");
+            detail.ToolTip = $"来自「{origin}」";
+            summary.Children.Add(detail);
+            if (!compact)
+            {
+                var original = app.Pages.FirstOrDefault(p => p.Id == page.SourceListId);
+                var source = Label($"来自「{origin}」", 13, "TextSecond");
+                source.Margin = new Thickness(0,5,0,0);
+                source.ToolTip = origin;
+                summary.Children.Add(source);
+                var hint = Label(original == null ? "原清单已永久删除，恢复后新建清单" :
+                    original.Deleted != null ? "恢复时将同时还原原清单" : "恢复到原清单", 12, "MutedText");
+                hint.ToolTip = hint.Text;
+                hint.Margin = new Thickness(0,6,0,0);
+                summary.Children.Add(hint);
+            }
+        }
+        else if (!page.IsList || compact || page.Tasks.Count == 0)
+        {
+            string text = !page.IsList ? Snippet(page.PlainBody) : page.Tasks.Count > 0 ?
                 string.Join("　", page.Tasks.Take(3).Select(t => (t.Done ? "✓ " : "○ ") + t.Text)) : page.Draft;
             bool empty = string.IsNullOrWhiteSpace(text);
             if (empty) text = page.IsList ? "还没有待办事项" : "还没有正文";
@@ -199,7 +221,23 @@ public partial class NotebookWindow
                 preview.LineHeight = 22;
                 preview.MaxHeight = 66;
             }
-            summary.Children.Add(preview);
+            var first = !compact && !page.IsList ? NotePicture.Placeholder.Match(page.Body) : null;
+            if (first?.Success == true && page.Pictures.TryGetValue(first.Groups[1].Value, out var photo))
+            {
+                var row = new DockPanel();
+                try
+                {
+                    var thumb = new Image { Source = photo.Decode(192), Width = 75, Height = 60,
+                        Stretch = Stretch.UniformToFill, Margin = new Thickness(0,1,10,0),
+                        Clip = new RectangleGeometry(new Rect(0,0,75,60),5,5) };
+                    DockIn(row, thumb, Dock.Left);
+                }
+                catch (Exception e) when (PictureView.IsPictureError(e)) { /* Keep the text preview available. */ }
+                preview.VerticalAlignment = VerticalAlignment.Top;
+                row.Children.Add(preview);
+                summary.Children.Add(row);
+            }
+            else summary.Children.Add(preview);
         }
         else
         {
@@ -231,13 +269,14 @@ public partial class NotebookWindow
         var open = new Button { Style = (Style)FindResource("PageTile"), Content = inside };
         if (page.PageTitle.Length > 7) open.ToolTip = page.PageTitle;
         AutomationProperties.SetName(open, (trash ? "恢复 " : "打开 ") + page.PageTitle);
+        string restore = page.IsRemovedTask ? "恢复待办" : "恢复笔记";
         if (trash)
         {
             open.Click += (_, _) => OpenPage(page);
             open.PreviewMouseRightButtonUp += (_, e) =>
             {
                 var menu = MenuFor(open);
-                MenuAction(menu, "恢复笔记", "\uE7A7", () => OpenPage(page));
+                MenuAction(menu, restore, "\uE7A7", () => OpenPage(page));
                 MenuAction(menu, "永久删除", "\uE74D", () => ConfirmPurge(page));
                 menu.IsOpen = true;
                 e.Handled = true;
@@ -252,7 +291,7 @@ public partial class NotebookWindow
         };
         if (trash)
         {
-            actions.Children.Add(Tool("\uE7A7", "恢复笔记", () => OpenPage(page), "Good"));
+            actions.Children.Add(Tool("\uE7A7", restore, () => OpenPage(page), "Good"));
             actions.Children.Add(Tool("\uE74D", "永久删除", () => ConfirmPurge(page), "Danger"));
         }
         else
@@ -299,16 +338,8 @@ public partial class NotebookWindow
             MenuAction(menu, "定位桌面卡片", "\uE7F4", () => app.Reveal(page));
         MenuAction(menu, page.OnDesktop ? "从桌面移除" : "放到桌面", "\uE8C8", () => app.SetDesktop(page, !page.OnDesktop));
         MenuAction(menu, page.Favorite ? "取消收藏" : "收藏", "\uE734", () => app.ToggleFavorite(page));
-        if (page.IsList && page.LastRemoval != null)
-        {
-            MenuAction(menu, "撤销移除待办", "\uE7A7", () =>
-            {
-                if (page.LastRemoval is not { } undo) return;
-                page.Tasks.Insert(Math.Min(undo.Index,page.Tasks.Count),undo.Item);
-                page.LastRemoval = null;
-                app.EditPage(page,true);
-            });
-        }
+        if (page.IsList && app.LastRemoval(page) is { } removed)
+            MenuAction(menu, "撤销移除待办", "\uE7A7", () => app.RestorePage(removed));
         if (separate)
         {
             MenuAction(menu, "主题与外观…", "\uE790", () => anchor.Dispatcher.BeginInvoke(() => app.OpenThemes(GetWindow(anchor))));
