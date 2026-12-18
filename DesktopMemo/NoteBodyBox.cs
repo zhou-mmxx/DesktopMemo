@@ -7,10 +7,10 @@ namespace DesktopMemo;
 
 // RichTextBox serializes visuals for Undo. Keep the view out of XAML and
 // let the inline carry the actual picture along with the edit history.
-public sealed class NoteImageHost : FrameworkElement
+public sealed class NoteInlineHost : FrameworkElement
 {
-    internal PictureView? Child { get; private set; }
-    internal void Attach(PictureView picture)
+    internal FrameworkElement? Child { get; private set; }
+    internal void Attach(FrameworkElement picture)
     {
         Child = picture;
         AddLogicalChild(picture);
@@ -32,17 +32,18 @@ public sealed class NoteImageHost : FrameworkElement
     }
 }
 
-// RichTextBox hosts real images, while the persisted string remains compatible
-// with the existing Markdown editor. Only runs, line endings and our own images
-// are accepted. Offsets exposed to the formatting toolbar are string offsets.
-public sealed class NoteBodyBox : RichTextBox
+// Selection offsets refer to visible runs, not to the Markdown delimiters in
+// Text. Pictures retain their existing opaque reference for clipboard mapping.
+public sealed partial class NoteBodyBox : RichTextBox
 {
     private Memo? page;
-    private string? cached;
+    private string? cached, visible;
+    private bool loading;
     internal Func<IDataObject?> ReadClipboard { get; set; } = Clipboard.GetDataObject;
     internal Action<IDataObject> WriteClipboard { get; set; } = data => Clipboard.SetDataObject(data, true);
     private const string Break = "\r\n";
-    private readonly record struct Part(TextPointer Start, TextPointer End, string Value, bool Plain = false);
+    private readonly record struct Part(TextPointer Start, TextPointer End, string Value,
+        bool Plain = false, int Style = 0, bool Prefix = false);
     public static readonly DependencyProperty IsBlankProperty =
         DependencyProperty.Register(nameof(IsBlank), typeof(bool), typeof(NoteBodyBox), new PropertyMetadata(true));
     public bool IsBlank => (bool)GetValue(IsBlankProperty);
@@ -53,6 +54,7 @@ public sealed class NoteBodyBox : RichTextBox
         Document.TextAlignment = TextAlignment.Left;
         IsDocumentEnabled = true;
         AllowDrop = false;
+        InitializeFormatting();
         CommandManager.AddPreviewExecutedHandler(this, InterceptClipboard);
         CommandManager.AddPreviewCanExecuteHandler(this, ClipboardAvailable);
         // Native imports of HTML, XAML and RTF must not bypass the image reader.
@@ -75,9 +77,17 @@ public sealed class NoteBodyBox : RichTextBox
 
     protected override void OnTextChanged(TextChangedEventArgs e)
     {
-        cached = null;
+        visible = null;
+        if (!loading) cached = null;
         SetValue(IsBlankProperty, Text.Length == 0);
         base.OnTextChanged(e);
+        if (!loading && !formatting && e.UndoAction is not (UndoAction.Undo or UndoAction.Redo) &&
+            CaretPosition?.Paragraph is { } current &&
+            (CaretPosition.Parent is Run { Text: var text } && text.EndsWith('*') ||
+             current.Inlines.FirstInline is Run candidate && NoteMarkup.Line(candidate.Text).Kind.Length != 0 ||
+             Kind(current) == NoteMarkup.Bullet && current.Inlines.FirstInline?.NextInline is Run item && item.Text.EndsWith(' ')))
+            ScheduleRender(current, true);
+        if (!loading) FormatChanged?.Invoke();
     }
 
     private IEnumerable<Part> Parts()
@@ -90,22 +100,29 @@ public sealed class NoteBodyBox : RichTextBox
             if (next == null) break;
             var context = p.GetPointerContext(LogicalDirection.Forward);
             if (context == TextPointerContext.Text)
-                yield return new Part(p,next,p.GetTextInRun(LogicalDirection.Forward),true);
+                yield return new Part(p,next,p.GetTextInRun(LogicalDirection.Forward),true, Emphasis(p));
             else if (context == TextPointerContext.ElementStart)
             {
                 switch (p.GetAdjacentElement(LogicalDirection.Forward))
                 {
                     case Paragraph paragraph:
-                        if (priorEnd != null) yield return new Part(priorEnd, paragraph.ContentStart, Break);
+                        if (priorEnd != null) yield return new Part(priorEnd, ContentStart(paragraph), Break);
+                        if (Kind(paragraph) is { Length: > 0 } kind)
+                            yield return new Part(paragraph.ContentStart, ContentStart(paragraph), kind, Prefix:true);
                         priorEnd = paragraph.ContentEnd;
                         break;
                     case LineBreak line:
                         yield return new Part(line.ElementStart, line.ElementEnd, Break);
                         next = line.ElementEnd;
                         break;
+                    case InlineUIContainer { Tag: string marker, Child: Grid decoration } control:
+                        if (decoration.Children.Count != 1 || decoration.Children[0] is not NoteInlineHost { Child: not null })
+                            AttachMarker(decoration, control, marker);
+                        next = control.ElementEnd;
+                        break;
                     case InlineUIContainer { Tag: PicturePlacement placement, Child: Grid grid } inline:
                         // WPF may replace a custom visual with an empty Grid on undo.
-                        if (grid.Children.Count != 1 || grid.Children[0] is not NoteImageHost { Child: not null })
+                        if (grid.Children.Count != 1 || grid.Children[0] is not NoteInlineHost { Child: not null })
                         {
                             grid.Children.Clear();
                             AttachView(grid, inline, placement);
@@ -120,36 +137,81 @@ public sealed class NoteBodyBox : RichTextBox
         }
     }
 
+    internal string VisibleText => visible ??= string.Concat(Parts().Where(p => !p.Prefix).Select(p => p.Value));
+
+    private string Source(int from = 0, int to = int.MaxValue)
+    {
+        var value = new StringBuilder();
+        int offset = 0, style = 0;
+        void Switch(int desired)
+        {
+            if (style != desired) value.Append('*', style ^ desired);
+            style = desired;
+        }
+        foreach (var part in Parts())
+        {
+            if (offset >= to) break;
+            if (part.Prefix)
+            {
+                if (offset >= from) { Switch(0); value.Append(part.Value); }
+                continue;
+            }
+            int end = offset + part.Value.Length;
+            if (end > from)
+            {
+                var segment = part.Value.AsSpan(Math.Max(0,from-offset), Math.Min(end,to) - Math.Max(offset,from));
+                if (part.Style == 0) { Switch(0); value.Append(segment); }
+                else
+                {
+                    var trimmed = segment.Trim();
+                    if (trimmed.Length == 0) value.Append(segment);
+                    else
+                    {
+                        int left = segment.Length - segment.TrimStart().Length;
+                        value.Append(segment[..left]);
+                        Switch(part.Style);
+                        value.Append(trimmed);
+                        if (left + trimmed.Length < segment.Length)
+                        {
+                            Switch(0);
+                            value.Append(segment[(left+trimmed.Length)..]);
+                        }
+                    }
+                }
+            }
+            offset = end;
+        }
+        Switch(0);
+        return value.ToString();
+    }
+
     public string Text
     {
-        get
-        {
-            if (cached != null) return cached;
-            var value = new StringBuilder();
-            foreach (var item in Parts()) value.Append(item.Value);
-            return cached = value.ToString();
-        }
+        get => cached ??= Source();
         set
         {
             // A whole-document replacement comes from navigation or another
             // window. Do not put stale snapshots of the other editor in Undo.
+            loading = true;
             IsUndoEnabled = false;
-            using (DeclareChangeBlock())
+            try
             {
+                using var change = DeclareChangeBlock();
                 Document.Blocks.Clear();
                 foreach (var line in value.ReplaceLineEndings("\n").Split('\n'))
                 {
                     var paragraph = new Paragraph { Margin = new Thickness(0) };
-                    foreach (var (text, picture) in PicturePlacement.Split(line, page))
-                    {
-                        if (picture == null) paragraph.Inlines.Add(new Run(text));
-                        else paragraph.Inlines.Add(MakeInline(picture));
-                    }
+                    var (kind, content) = NoteMarkup.Line(line);
+                    SetKind(paragraph, kind);
+                    if (kind == NoteMarkup.Code) paragraph.Inlines.Add(new Run(content));
+                    else foreach (var inline in ReadInlines(content)) paragraph.Inlines.Add(inline);
                     Document.Blocks.Add(paragraph);
                 }
-                cached = null;
+                cached = value;
+                visible = null;
             }
-            IsUndoEnabled = true;
+            finally { IsUndoEnabled = true; loading = false; }
+            FormatChanged?.Invoke();
         }
     }
 
@@ -158,6 +220,7 @@ public sealed class NoteBodyBox : RichTextBox
         int offset = 0;
         foreach (var part in Parts())
         {
+            if (part.Prefix) continue;
             if (point.CompareTo(part.Start) <= 0) break;
             if (point.CompareTo(part.End) < 0)
                 return offset + (part.Plain ? part.Start.GetOffsetToPosition(point) : 0);
@@ -171,6 +234,7 @@ public sealed class NoteBodyBox : RichTextBox
         int remaining = Math.Max(index, 0);
         foreach (var part in Parts())
         {
+            if (part.Prefix) continue;
             if (remaining == 0) return part.Start;
             if (remaining <= part.Value.Length)
                 return part.Plain ? part.Start.GetPositionAtOffset(remaining) : part.End;
@@ -188,7 +252,7 @@ public sealed class NoteBodyBox : RichTextBox
     }
     public string SelectedText
     {
-        get => Text.Substring(SelectionStart, SelectionLength);
+        get => VisibleText.Substring(SelectionStart, SelectionLength);
         set => Replace(value);
     }
     public void Select(int start, int length) => Selection.Select(At(start), At(start+length));
@@ -215,7 +279,7 @@ public sealed class NoteBodyBox : RichTextBox
         element.Gallery = () => Gallery(Images().IndexOf(container));
         if (FontSize >= 16)
             element.ResizePicture = width => ResizePicture(container, width);
-        var host = new NoteImageHost();
+        var host = new NoteInlineHost();
         host.Attach(element);
         grid.Children.Add(host);
         element.SelectPicture = () =>
@@ -231,7 +295,7 @@ public sealed class NoteBodyBox : RichTextBox
     }
 
     private List<InlineUIContainer> Images() => Parts()
-        .Where(p => !p.Plain && p.Value != Break)
+        .Where(p => !p.Prefix && !p.Plain && p.Value != Break)
         .Select(p => p.Start.GetAdjacentElement(LogicalDirection.Forward))
         .OfType<InlineUIContainer>().ToList();
 
@@ -288,7 +352,7 @@ public sealed class NoteBodyBox : RichTextBox
     internal void InsertPictures(IReadOnlyList<NotePicture> images)
     {
         if (page == null || page.IsList || images.Count == 0) return;
-        string source = Text;
+        string source = VisibleText;
         int start = SelectionStart;
         int end = start + SelectionLength;
         foreach (var picture in images) page.Pictures.TryAdd(picture.Id, picture);
@@ -316,7 +380,7 @@ public sealed class NoteBodyBox : RichTextBox
         else
         {
             foreach (var image in pictures) page.Pictures.TryAdd(image.Id, image);
-            Replace(text);
+            PasteMarkup(text);
         }
         return true;
     }
@@ -345,7 +409,7 @@ public sealed class NoteBodyBox : RichTextBox
         if (Selection.IsEmpty || page == null) return;
         PictureView.TryAction(() =>
         {
-            WriteClipboard(PictureClipboard.Create(SelectedText, page.Pictures));
+            WriteClipboard(PictureClipboard.Create(Source(SelectionStart, Offset(Selection.End)), page.Pictures));
             if (cut) Replace("");
         });
     }

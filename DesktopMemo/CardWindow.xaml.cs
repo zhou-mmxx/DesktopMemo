@@ -275,6 +275,10 @@ public partial class CardWindow : Window
         if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
         switch (e.Key)
         {
+            case Key.S when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift):
+                ((App)Application.Current).ExportNote(this,Card); break;
+            case Key.M when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift):
+                ((App)Application.Current).ImportNotes(this,Card.Book); break;
             case Key.I when !Card.IsList && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift):
                 Editor.NoteText.ChooseImages(); break;
             case Key.O:
@@ -333,6 +337,7 @@ public partial class CardWindow : Window
         if (!Card.IsList) Add("插入图片…", "\uEB9F", Editor.NoteText.ChooseImages);
         if (Application.Current is App app)
         {
+            Add("导出当前笔记…", "\uE74E", () => app.ExportNote(this,Card));
             Add("主题与外观…", "\uE790", () => Dispatcher.BeginInvoke(() => app.OpenThemes()));
             Add(app.ToggleLabel, app.IsDark ? "\uE706" : "\uE708", app.ToggleNight);
         }

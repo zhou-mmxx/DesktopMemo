@@ -68,7 +68,7 @@ internal sealed partial class Memo
     internal bool IsRemovedTask => SourceListId != null;
     internal Dictionary<string, NotePicture> Pictures { get; } = [];
     internal HashSet<string> StoredPictures { get; } = [];
-    internal string PlainBody => NotePicture.Placeholder.Replace(Body, "[图片]");
+    internal string PlainBody => NoteMarkup.Plain(Body);
     internal string Summary => IsList
         ? $"已完成 {Tasks.Count(t => t.Done)} / {Tasks.Count} 项"
         : NotePicture.Describe(Body);

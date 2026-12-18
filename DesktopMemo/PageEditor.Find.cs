@@ -113,7 +113,7 @@ public partial class PageEditor
             else
             {
                 int offset = 0;
-                foreach (var (text, image) in PicturePlacement.Split(Body.Text, Page))
+                foreach (var (text, image) in PicturePlacement.Split(Body.VisibleText, Page))
                 {
                     if (image == null) Scan(Body, text, offset);
                     offset += image?.Token.Length ?? text.Length;

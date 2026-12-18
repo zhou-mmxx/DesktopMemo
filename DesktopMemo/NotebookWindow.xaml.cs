@@ -310,6 +310,9 @@ public partial class NotebookWindow : Window
     private void BookOptions(FrameworkElement target, string name)
     {
         var menu = MenuFor(target);
+        MenuAction(menu,"导入笔记…", "\uE8B5", () => app.ImportNotes(this,name));
+        MenuAction(menu,"导出笔记本…", "\uE8B7", () => app.ExportNotes(this,name));
+        menu.Items.Add(new Separator());
         MenuAction(menu, "重命名笔记本", "\uE8AC", () => ShowBookDialog(name, false, false));
         if (name != "") MenuAction(menu, "移除笔记本", "\uE74D", () => ShowBookDialog(name, true, false));
         menu.IsOpen = true;
@@ -441,6 +444,10 @@ public partial class NotebookWindow : Window
         switch (e.Key)
         {
             case Key.N: Create(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)); break;
+            case Key.M when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift):
+                app.ImportNotes(this,Current?.Book ?? (shelf == Shelf.Book ? book : app.DefaultBook)); break;
+            case Key.S when Current != null && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift):
+                app.ExportNote(this,Current); break;
             case Key.F when Current != null: Document.ShowFind(); break;
             case Key.K:
             case Key.F:

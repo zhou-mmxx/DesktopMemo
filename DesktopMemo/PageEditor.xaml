@@ -138,7 +138,7 @@
     <local:NoteBodyBox x:Name="Body" Grid.Row="3" FontSize="16" Foreground="{DynamicResource BodyText}" Tag="输入正文、粘贴图片，或在行首输入 / …"
              AcceptsReturn="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
              Margin="24,0,24,14" Block.LineHeight="28" Block.LineStackingStrategy="MaxHeight"
-             TextChanged="BodyChanged" PreviewKeyDown="BodyKey" PreviewTextInput="OnBodyInput" AutomationProperties.Name="笔记正文"/>
+             TextChanged="BodyChanged" PreviewTextInput="OnBodyInput" AutomationProperties.Name="笔记正文"/>
     <ScrollViewer x:Name="Reader" Grid.Row="3" Margin="25,0,24,14" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
       <StackPanel x:Name="Blocks"/>
     </ScrollViewer>

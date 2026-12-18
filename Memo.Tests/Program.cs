@@ -142,6 +142,11 @@ internal static partial class Program
                 TestMediaAndTrash(app, Path.Combine(root, "integration"));
                 return 0;
             }
+            if (args.Contains("--format-only"))
+            {
+                TestLiveFormatting(app, Path.Combine(root, "integration"));
+                return 0;
+            }
             if (!args.Contains("--notebook"))
             {
                 Run(app, root, args.Contains("--desktop"));
@@ -152,6 +157,7 @@ internal static partial class Program
             TestAppearance(app, Path.Combine(root, "integration"));
             TestThemes(app, Path.Combine(root, "integration"));
             TestNotebook(app, Path.Combine(root, "integration"));
+            TestLiveFormatting(app, Path.Combine(root, "integration"));
             TestMediaAndTrash(app, Path.Combine(root, "integration"));
             TestNotebookUpdates(app, Path.Combine(root, "integration"));
             Console.WriteLine($"Passed: {passed}. Images: {output}");

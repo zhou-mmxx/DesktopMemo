@@ -52,6 +52,13 @@ public partial class NoteWindow : Window
     private void Shortcut(object sender, KeyEventArgs e)
     {
         if (App.HandleAppearanceKey(e)) return;
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key is Key.S or Key.M)
+        {
+            e.Handled = true;
+            if (e.Key == Key.S) app.ExportNote(this,Page);
+            else app.ImportNotes(this,Page.Book);
+            return;
+        }
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         switch (e.Key)
         {

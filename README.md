@@ -4,7 +4,7 @@
 
 [下载 Windows 10 / 11 通用版（x64）](https://github.com/zhou-mmxx/DesktopMemo/releases/latest/download/DesktopMemo-win-x64.zip) · [版本记录](https://github.com/zhou-mmxx/DesktopMemo/releases) · [使用说明](使用说明.txt)
 
-**Windows 10 和 Windows 11 共用一个 64 位免安装包。** 1.8.0 在 Windows 11 上通过 297 项自动检查，沿用已在 Windows 10 实机验证的 1.6.0 通用版打包方式。1.8.0 尚未在 Windows 10 实机复测。发布包内置 .NET 10 运行时和 SQLite 3.54.0，无需另行安装。暂不支持 32 位 Windows。
+**Windows 10 和 Windows 11 共用一个 64 位免安装包。** 1.9.0 在 Windows 11 上通过 345 项自动检查，沿用已在 Windows 10 实机验证的 1.6.0 通用版打包方式。1.9.0 尚未在 Windows 10 实机复测。发布包内置 .NET 10 运行时和 SQLite 3.54.0，无需另行安装。暂不支持 32 位 Windows。
 
 ![笔记本首页，使用示例内容](笔记本主页.png)
 
@@ -16,7 +16,25 @@
 4. 「从桌面移除」只撤下卡片。需要删除整篇笔记时，选择「移到回收站」，也可以从回收站恢复。
 5. 关闭笔记本后，独立窗口和桌面卡片仍可使用。双击托盘图标或再次运行程序打开主页。开机启动只恢复桌面卡片。
 
-升级时，先从系统托盘退出旧版，备份 `%LOCALAPPDATA%\DesktopMemo\memo.db` 后再替换程序。1.8.0 首次启动会升级本地数据库。请保留升级前的备份，避免使用旧版编辑带有备注或缩放图片的笔记。
+升级时，先从系统托盘退出旧版，备份 `%LOCALAPPDATA%\DesktopMemo\memo.db` 后再替换程序。1.9.0 沿用 1.8.0 的本地数据库格式。请保留升级前的备份，避免使用旧版编辑带有备注或缩放图片的笔记。
+
+## 即时排版
+
+编辑笔记时，点击标题、加粗、斜体、列表、复选框、引用和分隔线按钮即可直接看到效果。选中文字后按 **Ctrl+B / Ctrl+I** 切换粗体或斜体。在空行点加粗或斜体后直接输入即可。
+
+也可以手写 Markdown，例如在行首输入 `# ` 后写标题，或输入 `**重点**`。完整的标记会在输入完成或移开光标时转换为排版。笔记本、独立窗口和桌面便签都能显示格式。按回车可以续写列表，在空列表项上再按一次回车即可退出。预览模式仍可用于收起工具栏。
+
+![编辑时直接显示标题、粗体、复选框与引用](即时排版.png)
+
+## 导入与导出
+
+点击左侧「导入与导出」，或使用笔记右上角的「…」菜单。右键笔记本名称也可以直接导入或导出该笔记本。
+
+- **导入笔记**（Ctrl+Shift+M）支持多选 `.md`、`.markdown` 和 `.txt` 文件。导入到当前笔记本，在首页则使用默认笔记本。同名文件会新建独立笔记。Markdown 的首行一级标题会用作笔记名，否则使用文件名。
+- **导出当前笔记**（Ctrl+Shift+S）可选 Markdown 或纯文本。图片会单独保存到旁边的 `.assets` 文件夹。复制或移动笔记时请一起带上该文件夹。纯文本适合阅读，重新导入时建议选择 Markdown。
+- **导出当前笔记本** 或 **导出全部笔记** 会在所选位置新建文件夹，按笔记本分组保存 Markdown，同名文件自动编号。回收站、桌面布局、收藏和外观设置不在文档导出范围内。完整备份请复制本地数据库。
+- 本程序导出的 Markdown 待办清单重新导入后会保留完成状态、备注和草稿。外部 Markdown 文件中的任务列表会作为普通笔记里的复选框显示。
+- 支持常用标题、强调、列表、复选框、引用、分隔线、代码段和相对路径图片。仅从文档目录及其子目录读取图片，网络、缺失或目录外的图片保留原链接。复杂表格、HTML 和其他扩展语法不能保证还原原排版。
 
 ## 图文笔记
 
@@ -128,6 +146,8 @@
 | Ctrl+Tab / Ctrl+Shift+Tab | 切换到下一张 / 上一张 |
 | Ctrl+P | 切换置顶 |
 | Ctrl+S | 立即保存 |
+| Ctrl+Shift+M | 导入 Markdown 或文本笔记 |
+| Ctrl+Shift+S | 导出当前笔记 |
 | Shift+F10 | 打开卡片菜单 |
 
 ## 构建
@@ -146,6 +166,8 @@
 
 - `DesktopMemo/App.xaml.cs` 管理单实例、托盘、开机启动、自动保存及窗口生命周期。
 - `DesktopMemo/App.Appearance.cs` 管理外观偏好、实时预览和系统配色变化。`DesktopMemo/Themes` 存放基础配色、主题色板和插画，`DesktopMemo/ThemePicker.xaml` 提供主题选择器。
+- `DesktopMemo/App.Files.cs` 和 `NoteFiles.cs` 处理 Markdown、文本与图片的导入导出。
+- `DesktopMemo/NoteMarkup.cs` 和 `NoteBodyBox.Formatting.cs` 处理可编辑的即时排版与 Markdown 存储。
 - `DesktopMemo/App.Notebook.cs` 管理笔记本和桌面卡片的关联。单一的 Memo 实例保存页面数据。
 - `DesktopMemo/NotebookWindow.xaml`、`NotebookWindow.Library.cs` 和 `PageEditor.xaml` 提供目录、搜索、收藏、编辑与预览。
 - `DesktopMemo/NoteWindow.xaml` 为每篇笔记提供独立编辑窗口，复用同一套编辑器。

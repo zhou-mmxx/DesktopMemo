@@ -61,7 +61,7 @@ internal sealed class NotePicture
     internal static string Describe(string text)
     {
         int count = 0;
-        var plain = Placeholder.Replace(text, _ => { count++; return ""; });
+        var plain = NoteMarkup.Plain(Placeholder.Replace(text, _ => { count++; return ""; }), false);
         return $"{plain.Count(c => !char.IsWhiteSpace(c))} 字" + (count > 0 ? $" · {count} 张图片" : "");
     }
 

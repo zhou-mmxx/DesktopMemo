@@ -21,6 +21,15 @@
     </Setter>
   </Style>
   <Style TargetType="local:NoteBodyBox">
+    <Style.Resources>
+      <Style TargetType="Run">
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Paragraph}}" Value="Done">
+            <Setter Property="TextDecorations" Value="Strikethrough"/>
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </Style.Resources>
     <Setter Property="Foreground" Value="{DynamicResource Pencil}"/>
     <Setter Property="CaretBrush" Value="{DynamicResource Gold}"/>
     <Setter Property="SelectionBrush" Value="{DynamicResource Selection}"/>

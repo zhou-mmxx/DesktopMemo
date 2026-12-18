@@ -1,5 +1,4 @@
 using System.Windows.Automation;
-using System.Text.RegularExpressions;
 
 namespace DesktopMemo;
 
@@ -126,6 +125,9 @@ public partial class NotebookWindow
         SideItem(Navigation, "首页", "\uE80F", location(Shelf.Home), Home, all.Count);
         SideItem(Navigation, "桌面卡片", "\uE7F4", location(Shelf.Desktop), () => Navigate(Shelf.Desktop), all.Count(p => p.OnDesktop));
         SideItem(Navigation, "我的收藏", "\uE734", location(Shelf.Favorites), () => Navigate(Shelf.Favorites), all.Count(p => p.Favorite));
+        var transfer = SideItem(BottomNav, "导入与导出", "\uE8AB", false, null);
+        transfer.Click += (_, _) => FileMenu(transfer);
+        transfer.ToolTip = "导入 Markdown 或文本，导出笔记和图片";
         SideItem(BottomNav, "回收站", "\uE74D", location(Shelf.Trash), () => Navigate(Shelf.Trash),
             app.Pages.Count(p => p.Deleted != null));
         string[] colors = ["BookGold", "BookGreen", "BookBlue", "BookRed", "BookPurple"];
@@ -144,6 +146,21 @@ public partial class NotebookWindow
                 null, null, "MutedText");
             WirePageButton(button, page);
         }
+    }
+
+    internal void FileMenu(FrameworkElement target)
+    {
+        var menu = MenuFor(target);
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+        var destination = Current?.Book ?? (shelf == Shelf.Book ? book : app.DefaultBook);
+        MenuAction(menu,"导入笔记…", "\uE8B5", () => app.ImportNotes(this,destination));
+        menu.Items.Add(new Separator());
+        if (Current is { } page)
+            MenuAction(menu, "导出当前笔记…", "\uE74E", () => app.ExportNote(this,page));
+        if (Current != null || shelf == Shelf.Book)
+            MenuAction(menu, "导出当前笔记本…", "\uE8DE", () => app.ExportNotes(this,destination));
+        MenuAction(menu, "导出全部笔记…", "\uE8B7", () => app.ExportNotes(this,null));
+        menu.IsOpen = true;
     }
 
     private static string TimeLabel(DateTimeOffset value)
@@ -317,8 +334,7 @@ public partial class NotebookWindow
     private static string Snippet(string source)
     {
         if (source.Length > 450) source = source[..(char.IsHighSurrogate(source[449]) ? 449 : 450)];
-        source = Regex.Replace(source.Trim(), @"^(?:##? |> )", "", RegexOptions.Multiline);
-        return Regex.Replace(source, @"^- ", "•  ", RegexOptions.Multiline).Replace("**", "");
+        return source.Trim();
     }
 
     internal static void BookPicker(App app, FrameworkElement anchor, Memo page)
@@ -336,7 +352,8 @@ public partial class NotebookWindow
     {
         if (page.Deleted != null) return;
         var menu = MenuFor(anchor);
-        bool separate = GetWindow(anchor) is NoteWindow;
+        var owner = GetWindow(anchor);
+        bool separate = owner is NoteWindow;
         if (tile || separate)
             MenuAction(menu, "在笔记本中打开", "\uE8A7", () => app.OpenNotebook(page));
         if (!separate)
@@ -348,6 +365,9 @@ public partial class NotebookWindow
         MenuAction(menu, page.Favorite ? "取消收藏" : "收藏", "\uE734", () => app.ToggleFavorite(page));
         if (page.IsList && app.LastRemoval(page) is { } removed)
             MenuAction(menu, "撤销移除待办", "\uE7A7", () => app.RestorePage(removed));
+        menu.Items.Add(new Separator());
+        if (!tile) MenuAction(menu,"导入笔记…", "\uE8B5", () => app.ImportNotes(owner,page.Book));
+        MenuAction(menu, "导出当前笔记…", "\uE74E", () => app.ExportNote(owner,page));
         if (separate)
         {
             MenuAction(menu, "主题与外观…", "\uE790", () => anchor.Dispatcher.BeginInvoke(() => app.OpenThemes(GetWindow(anchor))));

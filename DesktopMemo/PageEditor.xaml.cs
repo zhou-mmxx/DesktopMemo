@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 
@@ -9,7 +8,30 @@ public partial class PageEditor : UserControl
     private App app = null!;
     private bool updating, preview;
     internal Memo? Page { get; private set; }
-    public PageEditor() => InitializeComponent();
+    public PageEditor()
+    {
+        InitializeComponent();
+        Body.FormatChanged += RefreshFormats;
+    }
+
+    private void RefreshFormats()
+    {
+        if (updating || Page is not { IsList: false } || preview) return;
+        foreach (var button in Formats.Children.OfType<Button>())
+        {
+            bool enabled = Body.Active((string)button.Tag);
+            if (enabled)
+            {
+                button.SetResourceReference(BackgroundProperty, "NoteTint");
+                button.SetResourceReference(ForegroundProperty, "NoteIcon");
+            }
+            else
+            {
+                button.ClearValue(BackgroundProperty);
+                button.ClearValue(ForegroundProperty);
+            }
+        }
+    }
 
     internal void Attach(App app, bool separate = false)
     {
@@ -235,43 +257,12 @@ public partial class PageEditor : UserControl
         Body.Visibility = isNote && !preview ? Visibility.Visible : Visibility.Collapsed;
         Reader.Visibility = isNote && preview ? Visibility.Visible : Visibility.Collapsed;
         if (preview) RenderBlocks();
-        else { Blocks.Children.Clear(); paragraphs.Clear(); }
+        else { Blocks.Children.Clear(); paragraphs.Clear(); RefreshFormats(); }
     }
 
-    private static readonly Dictionary<string, string> Prefixes = new()
-    {
-        ["h1"] = "# ", ["h2"] = "## ", ["task"] = "- [ ] ", ["bullets"] = "- ", ["quote"] = "> "
-    };
-    private static readonly Regex PrefixPattern = new(@"^(?:- \[[ xX]\] |##? |- |> )");
-    private string CurrentLinePrefix()
-    {
-        int cursor = Body.SelectionStart;
-        int start = cursor == 0 ? 0 : Body.Text.LastIndexOf('\n', cursor - 1) + 1;
-        return Body.Text[start..cursor];
-    }
-    private void BodyKey(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || Body.SelectionLength != 0) return;
-        string line = CurrentLinePrefix();
-        string prefix = PrefixPattern.Match(line).Value;
-        if (prefix.Length == 0 || prefix[0] == '#') return;
-        if (prefix == line)
-        {
-            Body.Select(Body.CaretIndex - prefix.Length, prefix.Length);
-            Body.SelectedText = "";
-        }
-        else
-        {
-            int offset = Body.CaretIndex;
-            string next = "\r\n" + (prefix.StartsWith("- [") ? "- [ ] " : prefix);
-            Body.SelectedText = next;
-            Body.CaretIndex = offset + next.Length;
-        }
-        e.Handled = true;
-    }
     private void OnBodyInput(object sender, TextCompositionEventArgs e)
     {
-        if (e.Text != "/" || Body.SelectionLength > 0 || CurrentLinePrefix().Length != 0) return;
+        if (e.Text != "/" || Body.SelectionLength > 0 || Body.SelectionStart > 0 && Body.VisibleText[Body.SelectionStart-1] != '\n') return;
         e.Handled = true;
         FormatMenu(Body);
     }
@@ -295,35 +286,9 @@ public partial class PageEditor : UserControl
     private void FormatClick(object sender, RoutedEventArgs e) => ApplyFormat((string)((Button)sender).Tag);
     internal void ApplyFormat(string key)
     {
-        if (key == "image") { Body.ChooseImages(); return; }
-        Body.Focus();
-        int index = Body.SelectionStart;
-        string text = Body.SelectedText;
-        if (key is "bold" or "italic")
-        {
-            string marker = key == "bold" ? "**" : "*";
-            if (text.Length == 0) text = key == "bold" ? "粗体文字" : "斜体文字";
-            Body.SelectedText = marker + text + marker;
-            Body.Select(index + marker.Length, text.Length);
-        }
-        else if (key is "line" or "slash")
-        {
-            string token = key == "slash" ? "/" : (CurrentLinePrefix().Length > 0 ? "\r\n" : "") + "---\r\n";
-            Body.SelectedText = token;
-            Body.CaretIndex = index + token.Length;
-        }
-        else if (Prefixes.TryGetValue(key, out var prefix))
-        {
-            int from = index - CurrentLinePrefix().Length;
-            int to = index + text.Length;
-            string selected = Body.Text[from..to];
-            string[] lines = selected.ReplaceLineEndings("\n").Split('\n');
-            bool remove = lines.All(s => s.StartsWith(prefix, StringComparison.Ordinal));
-            string replacement = string.Join("\r\n", lines.Select(s => (remove ? "" : prefix) + PrefixPattern.Replace(s, "")));
-            Body.Select(from, to - from);
-            Body.SelectedText = replacement;
-            Body.CaretIndex = from + replacement.Length;
-        }
+        if (key == "image") Body.ChooseImages();
+        else Body.Format(key);
+        RefreshFormats();
     }
 
     // Only render the supported plain-text markup. Never load HTML, XAML or remote resources.
@@ -344,25 +309,36 @@ public partial class PageEditor : UserControl
         for (int i = 0; i < lines.Length; i++)
         {
             string source = lines[i];
-            if (source == "---")
+            var (prefix, content) = NoteMarkup.Line(source);
+            if (prefix == NoteMarkup.Divider)
             {
                 var divider = new Border { Height = 1, Margin = new Thickness(0,15,0,15) };
                 divider.SetResourceReference(Border.BackgroundProperty, "Divider");
                 Blocks.Children.Add(divider);
                 continue;
             }
-            string prefix = PrefixPattern.Match(source).Value;
             var block = new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
-                FontSize = prefix == "# " ? 26 : prefix == "## " ? 21 : 16, LineHeight = prefix.StartsWith('#') ? 37 : 27,
+                FontSize = prefix == "# " ? 26 : prefix == "## " ? 21 : prefix.StartsWith('#') ? Math.Max(16,22-prefix.Length) : 16,
+                LineHeight = prefix.StartsWith('#') ? 37 : 27,
                 FontWeight = prefix.StartsWith('#') ? FontWeights.Bold : FontWeights.Normal,
                 Margin = new Thickness(0, prefix.StartsWith('#') ? 9 : 1, 0, 3)
             };
             block.SetResourceReference(TextBlock.ForegroundProperty, "BodyText");
             paragraphs.Add(block);
+            if (prefix == NoteMarkup.Code)
+            {
+                block.FontFamily = new FontFamily("Consolas, Microsoft YaHei UI");
+                block.Inlines.Add(new Run(content));
+                block.SetResourceReference(TextBlock.BackgroundProperty,"ToolbarSurface");
+                block.Padding = new Thickness(10,1,10,1);
+                block.Margin = new Thickness(0);
+                Blocks.Children.Add(block);
+                continue;
+            }
             if (prefix == "- ") block.Inlines.Add(new Run("•   "));
-            foreach (var (span, placement) in PicturePlacement.Split(source[prefix.Length..], Page))
+            foreach (var (span, placement) in PicturePlacement.Split(content, Page))
             {
                 if (placement != null)
                 {
@@ -375,11 +351,12 @@ public partial class PageEditor : UserControl
                     block.Inlines.Add(new InlineUIContainer(picture));
                     continue;
                 }
-                foreach (var part in Regex.Split(span, @"(\*\*[^*]+\*\*|\*[^*]+\*)"))
+                foreach (var (part, style) in NoteMarkup.Spans(span))
                 {
-                    if (part.Length >= 5 && part.StartsWith("**") && part.EndsWith("**")) block.Inlines.Add(new Bold(new Run(part[2..^2])));
-                    else if (part.Length >= 3 && part.StartsWith('*') && part.EndsWith('*')) block.Inlines.Add(new Italic(new Run(part[1..^1])));
-                    else if (part.Length != 0) block.Inlines.Add(new Run(part));
+                    var run = new Run(part);
+                    if ((style & NoteMarkup.Bold) != 0) run.FontWeight = FontWeights.Bold;
+                    if ((style & NoteMarkup.Italic) != 0) run.FontStyle = FontStyles.Italic;
+                    block.Inlines.Add(run);
                 }
             }
             if (prefix == "> ")
